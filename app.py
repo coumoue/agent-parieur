@@ -62,8 +62,13 @@ st.markdown("""
 # ----------------------------------------------------------------------------- données (en cache)
 
 @st.cache_data(ttl=3 * 3600, show_spinner=False)
-def analyse(top, jours):
-    return ap.analyser_matchs(top, jours)
+def critique(divs):
+    return ap.autocritique(list(divs))
+
+
+@st.cache_data(ttl=3 * 3600, show_spinner=False)
+def analyse(top, jours, params, corrections):
+    return ap.analyser_matchs(top, jours, dict(params), dict(corrections))
 
 
 @st.cache_data(ttl=3 * 3600, show_spinner=False)
@@ -84,11 +89,6 @@ def equipes(div):
 @st.cache_data(ttl=3 * 3600, show_spinner=False)
 def resultat(div, d, dom, ext):
     return ap.resultat_match(div, d, dom, ext)
-
-
-@st.cache_data(ttl=24 * 3600, show_spinner=False)
-def fiabilite(top, p_min, cote_min):
-    return ap.backtest(top, p_min, cote_min)
 
 
 def esc(t):
@@ -234,18 +234,20 @@ with st.expander("Réglages"):
     cote_min = c1.slider("Cote minimale par match", 1.10, 2.00, 1.30, 0.05, format="%.2f")
     mise = c2.number_input("Mise par combiné (F CFA)", 100, 1_000_000, 1000, 100)
 
-with st.spinner("Analyse des championnats et des matchs à venir..."):
-    A = analyse(top, jours)
+with st.spinner("Vérification de mes prédictions passées et analyse des matchs à venir..."):
+    top_divs = tuple(r["div"] for r in classement(ap.code_saison())[:top])
+    C = critique(top_divs)
+    A = analyse(top, jours, tuple(sorted(C["params"].items())), tuple(sorted(C["corrections"].items())))
 cands = A["candidats"]
 nb_ok = sum(1 for c in cands if c["p"] >= p_min and c["cote_over"])
 st.markdown(f"""<div class="hero"><h1>Agent parieur</h1>
 <p>Combinés « Plus de 2,5 buts » dans les championnats où l'on marque le plus.</p>
 <div class="kpis"><div><b>{len(cands)}</b>matchs analysés</div><div><b>{nb_ok}</b>au-dessus de {p_min:.0%}</div>
-<div><b>{len(A['top'])}</b>championnats</div><div><b>{A['debut']:%d/%m} → {A['fin']:%d/%m}</b>période</div></div></div>""",
+<div><b>{len(A['top'])}</b>championnats</div><div><b>{C['n']}</b>prédictions revérifiées</div></div></div>""",
             unsafe_allow_html=True)
 
-t_combi, t_tous, t_mes, t_ligues, t_fiab = st.tabs(
-    ["Combinés", "Tous les matchs", "Mes combinés", "Championnats", "Fiabilité"])
+t_combi, t_auto, t_tous, t_mes, t_ligues = st.tabs(
+    ["Combinés", "Autocritique", "Tous les matchs", "Mes combinés", "Championnats"])
 
 # --- Combinés proposés
 with t_combi:
@@ -391,30 +393,54 @@ with t_ligues:
             st.dataframe(pd.DataFrame(eq), hide_index=True, width="stretch",
                          column_config={"% +2,5": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%d%%")})
 
-# --- Fiabilité
-with t_fiab:
-    st.write("On rejoue la saison passée : avant chaque match, le modèle ne connaît que les matchs déjà joués. "
-             "On vérifie si ses probabilités tombent juste et ce que la méthode aurait rapporté.")
-    if st.button("Lancer le test (environ 1 minute)", width="stretch"):
-        with st.spinner("Test en cours..."):
-            r = fiabilite(top, p_min, cote_min)
-        s = r["saison"]
-        st.subheader(f"Saison {s[:2]}/{s[2:]}")
-        if r["nb_paris"]:
-            f1, f2, f3 = st.columns(3)
-            f1.metric("Paris +2,5 réussis", f"{r['reussite']:.0%}", help=f"sur {r['nb_paris']} paris")
-            f2.metric("Rendement en simple", f"{r['rendement_simple']:+.1%}")
-            if r.get("nb_combines"):
-                f3.metric("Combinés de 5 gagnés", f"{r['combines_gagnes']}/{r['nb_combines']}",
-                          f"{r['rendement_combine']:+.1%}")
-        dc = pd.DataFrame([{"Annoncé": t + 5, "Réel": round(100 * x), "Matchs": n} for t, n, x in r["calibration"]])
-        base = alt.Chart(pd.DataFrame({"x": [30, 90], "y": [30, 90]})).mark_line(strokeDash=[4, 4], color="#9AA89F").encode(x="x", y="y")
-        pts = alt.Chart(dc).mark_circle(color="#0B8F4D").encode(
-            x=alt.X("Annoncé:Q", title="Proba annoncée (%)", scale=alt.Scale(domain=[30, 90])),
-            y=alt.Y("Réel:Q", title="Taux réel (%)", scale=alt.Scale(domain=[30, 90])),
-            size=alt.Size("Matchs:Q", legend=None), tooltip=["Annoncé", "Réel", "Matchs"])
-        st.altair_chart(base + pts, width="stretch")
-        st.caption("Plus les points sont proches de la diagonale, plus les probabilités sont fiables.")
+# --- Autocritique
+with t_auto:
+    st.markdown("<div class='carte'><b>Ce que j'ai appris de mes erreurs</b><ul style='margin:6px 0 0;padding-left:18px'>"
+                + "".join(f"<li>{esc(l)}</li>" for l in C["lecons"]) + "</ul></div>", unsafe_allow_html=True)
+    if C.get("ligues"):
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Prédictions revérifiées", C["n"])
+        k2.metric("Erreur réduite", f"{C['gain_test']:.1%}", help="Mesuré sur les matchs les plus récents, "
+                  "avec des réglages appris uniquement sur les matchs plus anciens.")
+        if C["reussite"] is not None:
+            k3.metric("Choix Sécurité réussis", f"{C['reussite']:.0%}")
+        if C["combis"]:
+            k4.metric("Combinés de 5 gagnés", f"{sum(1 for _, ok, _ in C['combis'] if ok)}/{len(C['combis'])}")
+        st.subheader("Mes probabilités tombent-elles juste ?")
+        dc = pd.DataFrame([{"Annoncé": t + 5, "Réel": round(100 * x), "Matchs": n, "Version": v}
+                           for v, cal in (("Avant correction", C["calibration_avant"]), ("Après correction", C["calibration_apres"]))
+                           for t, n, x in cal])
+        diag = alt.Chart(pd.DataFrame({"x": [20, 95], "y": [20, 95]})).mark_line(strokeDash=[4, 4], color="#9AA89F").encode(x="x", y="y")
+        pts = alt.Chart(dc).mark_line(point=True).encode(
+            x=alt.X("Annoncé:Q", title="Proba annoncée (%)", scale=alt.Scale(domain=[20, 95])),
+            y=alt.Y("Réel:Q", title="% réel de +2,5", scale=alt.Scale(domain=[20, 95])),
+            color=alt.Color("Version:N", scale=alt.Scale(domain=["Avant correction", "Après correction"],
+                                                        range=["#B9C6BD", "#0B8F4D"]), legend=alt.Legend(orient="top", title=None)),
+            tooltip=["Version", "Annoncé", "Réel", "Matchs"])
+        st.altair_chart(diag + pts, width="stretch")
+        st.caption("Plus la courbe verte suit la diagonale, plus mes probabilités sont honnêtes.")
+        st.subheader("Par championnat")
+        st.dataframe(pd.DataFrame([{"Championnat": ligue(l["div"]), "Matchs": l["n"],
+                                    "Annoncé %": round(100 * l["annonce"]), "Réel %": round(100 * l["reel"]),
+                                    "Correction": f"{100 * l['correction']:+.0f} pts",
+                                    "Mes choix réussis": f"{l['reussite_choix']:.0%} ({l['choix']})" if l["choix"] else "–"}
+                                   for l in C["ligues"]]), hide_index=True, width="stretch")
+        st.subheader("Mes derniers choix vérifiés")
+        st.dataframe(pd.DataFrame([{"Date": r["date"].strftime("%d/%m"), "Match": f"{r['dom']} – {r['ext']}",
+                                    "Ligue": ligue(r["div"]), "Proba": f"{r['p']:.0%}",
+                                    "Cote": r["cote"], "Score": r["score"], "+2,5": "✅" if r["y"] else "❌"}
+                                   for r in C["choix_recents"]]), hide_index=True, width="stretch",
+                     column_config={"Cote": st.column_config.NumberColumn(format="%.2f")})
+        p = C["params"]
+        with st.expander("Comment j'apprends"):
+            st.write(
+                "À chaque ouverture (et toutes les 3 heures), je rejoue tous les matchs déjà joués de la saison : "
+                "pour chacun, je refais la prédiction que j'aurais faite avant le coup d'envoi, puis je la compare au "
+                "vrai score. J'essaie plusieurs réglages et je garde ceux qui se sont le moins trompés. Je corrige "
+                "aussi chaque championnat où je surestime ou sous-estime les buts. Pour vérifier que je ne me "
+                "raconte pas d'histoires, j'apprends sur les matchs les plus anciens et je me juge sur les plus récents.")
+            st.caption(f"Réglages actuels : poids des bookmakers {p['poids_marche']:.0%}, poids de la saison passée "
+                       f"{p['poids_prec']:.0%}, lissage {p['prior']:.0f} matchs.")
 
 st.divider()
 st.caption("Données : football-data.co.uk, mises à jour deux fois par semaine. Heures en GMT (Abidjan). "

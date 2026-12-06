@@ -9,7 +9,11 @@ Application web utilisable sur téléphone et PC. Cinq onglets :
 - **Mes combinés** : combinés enregistrés, résultats vérifiés automatiquement, bilan gagné / perdu,
   sauvegarde et restauration.
 - **Championnats** : graphique des championnats par % de +2,5 et tableau des équipes.
-- **Fiabilité** : rejoue la saison passée et montre si les probabilités annoncées tombent juste.
+- **Autocritique** : à chaque ouverture (et toutes les 3 h), l'appli revérifie toutes ses prédictions
+  de la saison sur les vrais scores, mesure ses erreurs, ajuste ses réglages (poids des bookmakers,
+  poids de la saison passée, réactivité) et corrige chaque championnat où elle surestime ou
+  sous-estime les buts. Elle explique en clair ce qu'elle a appris et montre ses derniers choix vérifiés.
+  Tout est recalculé depuis les données : rien à stocker, rien ne se perd.
 
 Fichiers : `app.py` (l'appli), `agent_parieur.py` (le moteur), `requirements.txt`, `.streamlit/config.toml` (couleurs).
 
@@ -41,5 +45,5 @@ Version ligne de commande, sans interface : `python agent_parieur.py combine`.
 
 ## À savoir
 Un combiné de 5 matchs perd la grande majorité du temps : à 65 % par match, il passe
-environ 1 fois sur 9. Regarde l'onglet Fiabilité avant de miser.
+environ 1 fois sur 9. Regarde l'onglet Autocritique avant de miser.
 Outil d'analyse uniquement, aucune garantie de gain. Joue de façon responsable.

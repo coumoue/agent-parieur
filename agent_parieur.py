@@ -125,8 +125,8 @@ def charger_resultats(div, saison):
             continue
         matchs.append({"date": d, "dom": r["HomeTeam"], "ext": r["AwayTeam"],
                        "bd": int(hg), "be": int(ag),
-                       "cote_over": flt(r.get("AvgC>2.5")) or flt(r.get("Avg>2.5")) or flt(r.get("B365>2.5")),
-                       "cote_under": flt(r.get("AvgC<2.5")) or flt(r.get("Avg<2.5")) or flt(r.get("B365<2.5"))})
+                       "cote_over": flt(r.get("Avg>2.5")) or flt(r.get("AvgC>2.5")) or flt(r.get("B365>2.5")),
+                       "cote_under": flt(r.get("Avg<2.5")) or flt(r.get("AvgC<2.5")) or flt(r.get("B365<2.5"))})
     matchs.sort(key=lambda m: m["date"])
     return matchs
 
@@ -174,27 +174,38 @@ def proba_over25(lam_dom, lam_ext):
 class ModeleLigue:
     """Forces attaque/défense domicile et extérieur, avec rétrécissement vers la moyenne
     de la ligue (pour ne pas surréagir aux équipes avec peu de matchs) et un poids
-    plus faible pour la saison précédente."""
+    plus faible pour la saison précédente. Le modèle peut être nourri match après match."""
 
-    def __init__(self, matchs_actuels, matchs_precedents=(), poids_prec=0.35, prior=4.0):
+    def __init__(self, matchs_actuels=(), matchs_precedents=(), poids_prec=0.35, prior=4.0):
         self.prior = prior
-        s = defaultdict(lambda: [0.0] * 8)  # bm_dom, be_dom, n_dom, bm_ext, be_ext, n_ext, over, n
-        tot_d = tot_e = n_tot = over_tot = 0.0
-        for poids, matchs in ((poids_prec, matchs_precedents), (1.0, matchs_actuels)):
-            for m in matchs:
-                d, e = s[m["dom"]], s[m["ext"]]
-                d[0] += poids * m["bd"]; d[1] += poids * m["be"]; d[2] += poids
-                e[3] += poids * m["be"]; e[4] += poids * m["bd"]; e[5] += poids
-                ov = 1.0 if m["bd"] + m["be"] >= 3 else 0.0
-                for t in (d, e):
-                    t[6] += poids * ov; t[7] += poids
-                tot_d += poids * m["bd"]; tot_e += poids * m["be"]; n_tot += poids
-                over_tot += poids * ov
-        self.stats = s
-        self.moy_dom = tot_d / n_tot if n_tot else 1.5
-        self.moy_ext = tot_e / n_tot if n_tot else 1.2
-        self.taux_over = over_tot / n_tot if n_tot else 0.5
-        self.n = n_tot
+        self.stats = defaultdict(lambda: [0.0] * 8)  # bm_dom, be_dom, n_dom, bm_ext, be_ext, n_ext, over, n
+        self.tot_d = self.tot_e = self.n = self.over_tot = 0.0
+        for m in matchs_precedents:
+            self.ajouter(m, poids_prec)
+        for m in matchs_actuels:
+            self.ajouter(m, 1.0)
+
+    def ajouter(self, m, poids=1.0):
+        d, e = self.stats[m["dom"]], self.stats[m["ext"]]
+        d[0] += poids * m["bd"]; d[1] += poids * m["be"]; d[2] += poids
+        e[3] += poids * m["be"]; e[4] += poids * m["bd"]; e[5] += poids
+        ov = 1.0 if m["bd"] + m["be"] >= 3 else 0.0
+        for t in (d, e):
+            t[6] += poids * ov; t[7] += poids
+        self.tot_d += poids * m["bd"]; self.tot_e += poids * m["be"]; self.n += poids
+        self.over_tot += poids * ov
+
+    @property
+    def moy_dom(self):
+        return self.tot_d / self.n if self.n else 1.5
+
+    @property
+    def moy_ext(self):
+        return self.tot_e / self.n if self.n else 1.2
+
+    @property
+    def taux_over(self):
+        return self.over_tot / self.n if self.n else 0.5
 
     def _ratio(self, buts, n, moyenne):
         # moyenne bayésienne : (buts + prior*moyenne) / (n + prior) / moyenne
@@ -202,7 +213,7 @@ class ModeleLigue:
 
     def lambdas(self, dom, ext):
         d, e = self.stats.get(dom), self.stats.get(ext)
-        if d is None or e is None:
+        if d is None or e is None or not self.n:
             return None
         att_d = self._ratio(d[0], d[2], self.moy_dom)
         def_e = self._ratio(e[4], e[5], self.moy_dom)
@@ -278,8 +289,11 @@ STRATEGIES = {
 }
 
 
-def analyser_matchs(top_n=10, jours=3):
-    """Analyse tous les matchs à venir des championnats les plus prolifiques."""
+def analyser_matchs(top_n=10, jours=3, params=None, corrections=None):
+    """Analyse tous les matchs à venir des championnats les plus prolifiques.
+    params / corrections viennent de l'autocritique (sinon réglages par défaut)."""
+    params = {**PARAMS_DEFAUT, **(params or {})}
+    corrections = corrections or {}
     saison, saison_prec = code_saison(), code_saison(decalage=1)
     classement = stats_championnats(saison)
     top = [r["div"] for r in classement[:top_n]]
@@ -291,14 +305,16 @@ def analyser_matchs(top_n=10, jours=3):
     for f in cal:
         if f["div"] not in modeles:
             modeles[f["div"]] = ModeleLigue(charger_resultats(f["div"], saison),
-                                            charger_resultats(f["div"], saison_prec))
+                                            charger_resultats(f["div"], saison_prec),
+                                            params["poids_prec"], params["prior"])
         mod = modeles[f["div"]]
         lam = mod.lambdas(f["dom"], f["ext"])
         if lam is None:
             continue
         p_mod = proba_over25(*lam)
         p_mar = proba_marche(f["cote_over"], f["cote_under"])
-        p = proba_finale(p_mod, p_mar)
+        p = min(max(proba_finale(p_mod, p_mar, params["poids_marche"])
+                    + corrections.get(f["div"], 0.0), 0.03), 0.97)
         candidats.append({**f, "p_modele": p_mod, "p_marche": p_mar, "p": p,
                           "lam_dom": lam[0], "lam_ext": lam[1], "buts_attendus": sum(lam),
                           "valeur": p * f["cote_over"] - 1 if f["cote_over"] else None,
@@ -346,6 +362,178 @@ def proposer_combine(top_n=10, jours=3, taille=5, p_min=0.60, cote_min=1.30, exc
     r = analyser_matchs(top_n, jours)
     r.update(selectionner(r["candidats"], taille, strategie, p_min, cote_min, exclure))
     return r
+
+
+# ----------------------------------------------------------------------------- autocritique
+
+PARAMS_DEFAUT = {"prior": 4.0, "poids_prec": 0.35, "poids_marche": 0.5}
+GRILLE_PRIOR = (2.0, 4.0, 8.0)
+GRILLE_PREC = (0.2, 0.35, 0.6)
+GRILLE_MARCHE = (0.0, 0.25, 0.5, 0.75, 0.9)
+
+
+def _logloss(p, y):
+    p = min(max(p, 0.02), 0.98)
+    return -math.log(p if y else 1 - p)
+
+
+def _p_avec(r, pm, corr=0.0):
+    p = proba_finale(r["pm"], r["pmar"], pm) + corr
+    return min(max(p, 0.03), 0.97)
+
+
+def _rejouer(div, saison, saison_prec, prior, pp, debut=20):
+    """Rejoue une saison : chaque match est prédit avec uniquement les matchs déjà joués."""
+    matchs = charger_resultats(div, saison)
+    mod = ModeleLigue((), charger_resultats(div, saison_prec), pp, prior)
+    out = []
+    for i, m in enumerate(matchs):
+        if i >= debut:
+            lam = mod.lambdas(m["dom"], m["ext"])
+            if lam is not None:
+                out.append({"div": div, "date": m["date"], "dom": m["dom"], "ext": m["ext"],
+                            "score": f"{m['bd']}-{m['be']}", "y": m["bd"] + m["be"] >= 3,
+                            "pm": proba_over25(*lam), "pmar": proba_marche(m["cote_over"], m["cote_under"]),
+                            "cote": m["cote_over"]})
+        mod.ajouter(m, 1.0)
+    return out
+
+
+def autocritique(divs, min_matchs=300):
+    """Vérifie les prédictions passées sur les vrais résultats, mesure les erreurs et
+    choisit les réglages (et une correction par championnat) qui se trompent le moins.
+    Tout est recalculé depuis les données : rien à stocker."""
+    saisons = [(code_saison(), code_saison(decalage=1))]
+    base = {}
+    for prior in GRILLE_PRIOR:
+        for pp in GRILLE_PREC:
+            recs = []
+            for div in divs:
+                recs += _rejouer(div, *saisons[0], prior, pp)
+            base[(prior, pp)] = recs
+    n = len(base[(4.0, 0.35)])
+    if n < min_matchs:  # début de saison : on ajoute la saison passée
+        saisons.append((code_saison(decalage=1), code_saison(decalage=2)))
+        for (prior, pp), recs in base.items():
+            for div in divs:
+                recs += _rejouer(div, *saisons[1], prior, pp)
+    for recs in base.values():
+        recs.sort(key=lambda r: r["date"])
+    n = len(base[(4.0, 0.35)])
+    if n < 50:
+        return {"n": n, "params": dict(PARAMS_DEFAUT), "corrections": {}, "lecons": [
+            "Pas encore assez de matchs joués pour que je vérifie mes prédictions."]}
+
+    def score(recs, pm, corr=None, part=slice(None)):
+        sel = recs[part]
+        return sum(_logloss(_p_avec(r, pm, (corr or {}).get(r["div"], 0.0)), r["y"]) for r in sel) / max(len(sel), 1)
+
+    def meilleurs(part):
+        best = None
+        for (prior, pp), recs in base.items():
+            for pm in GRILLE_MARCHE:
+                sc = score(recs, pm, part=part)
+                if best is None or sc < best[0]:
+                    best = (sc, prior, pp, pm)
+        return best
+
+    def corrections(recs, pm, part=slice(None)):
+        biais = defaultdict(lambda: [0.0, 0])
+        for r in recs[part]:
+            b = biais[r["div"]]; b[0] += r["y"] - _p_avec(r, pm); b[1] += 1
+        # correction rétrécie : on ne corrige fortement qu'avec beaucoup de matchs
+        return {d: max(-0.08, min(0.08, s / (k + 60))) for d, (s, k) in biais.items()}
+
+    # 1) test honnête : on apprend sur les 2/3 les plus anciens, on juge sur le dernier tiers
+    coupe = int(n * 2 / 3)
+    _, pr, pp, pm = meilleurs(slice(0, coupe))
+    corr_test = corrections(base[(pr, pp)], pm, slice(0, coupe))
+    avant = score(base[(4.0, 0.35)], 0.5, part=slice(coupe, None))
+    apres = score(base[(pr, pp)], pm, corr_test, slice(coupe, None))
+    gain_test = (avant - apres) / avant if avant else 0.0
+
+    # 2) réglages finaux appris sur tout l'historique
+    sc_final, pr, pp, pm = meilleurs(slice(None))
+    recs = base[(pr, pp)]
+    corr = corrections(recs, pm)
+    params = {"prior": pr, "poids_prec": pp, "poids_marche": pm}
+
+    # calibration avant / après
+    def calib(fn, liste):
+        t = defaultdict(lambda: [0, 0])
+        for r in liste:
+            p = fn(r); k = min(int(p * 10), 9); t[k][0] += 1; t[k][1] += r["y"]
+        return [(k * 10, a, b / a) for k, (a, b) in sorted(t.items()) if a >= 5]
+    cal_avant = calib(lambda r: _p_avec(r, 0.5), base[(4.0, 0.35)])
+    cal_apres = calib(lambda r: _p_avec(r, pm, corr.get(r["div"], 0.0)), recs)
+
+    # vérification des choix « Sécurité » jour par jour (5 meilleurs matchs >= 60 %, cote >= 1,30)
+    par_jour = defaultdict(list)
+    for r in recs:
+        par_jour[r["date"]].append(r)
+    choix, combis = [], []
+    for d in sorted(par_jour):
+        cands = [r for r in par_jour[d] if r["cote"] and r["cote"] >= 1.3]
+        cands.sort(key=lambda r: _p_avec(r, pm, corr.get(r["div"], 0.0)), reverse=True)
+        top = [r for r in cands if _p_avec(r, pm, corr.get(r["div"], 0.0)) >= 0.6][:5]
+        for r in top:
+            choix.append({**r, "p": _p_avec(r, pm, corr.get(r["div"], 0.0))})
+        if len(top) == 5:
+            combis.append((d, all(r["y"] for r in top), math.prod(r["cote"] for r in top)))
+    reussite = sum(c["y"] for c in choix) / len(choix) if choix else None
+    rendement = (sum((c["cote"] - 1) if c["y"] else -1 for c in choix) / len(choix)) if choix else None
+
+    # par championnat
+    ligues = []
+    for d in divs:
+        rd = [r for r in recs if r["div"] == d]
+        if not rd:
+            continue
+        p_moy = sum(_p_avec(r, pm) for r in rd) / len(rd)
+        y_moy = sum(r["y"] for r in rd) / len(rd)
+        ch = [c for c in choix if c["div"] == d]
+        ligues.append({"div": d, "n": len(rd), "annonce": p_moy, "reel": y_moy, "correction": corr.get(d, 0.0),
+                       "choix": len(ch), "reussite_choix": (sum(c["y"] for c in ch) / len(ch)) if ch else None})
+
+    # leçons en clair
+    nom = lambda d: CHAMPIONNATS[d].split(" - ")[1]
+    lecons = [f"J'ai revérifié {n} de mes prédictions sur les vrais résultats "
+              f"(du {recs[0]['date']:%d/%m/%Y} au {recs[-1]['date']:%d/%m/%Y})."]
+    if pm > 0.5:
+        lecons.append(f"Les cotes des bookmakers se sont montrées plus fiables que mon modèle seul : "
+                      f"je leur donne maintenant {pm:.0%} du poids (au lieu de 50 %).")
+    elif pm < 0.5:
+        lecons.append(f"Mon modèle a mieux prédit que les cotes des bookmakers : il pèse maintenant "
+                      f"{1 - pm:.0%} dans la décision (au lieu de 50 %).")
+    if pp != 0.35:
+        lecons.append("La saison passée " + ("compte davantage" if pp > 0.35 else "compte moins")
+                      + " dans mes calculs, car c'est ce qui a réduit mes erreurs.")
+    if pr != 4.0:
+        lecons.append("Je réagis " + ("plus vite" if pr < 4.0 else "moins vite")
+                      + " aux résultats récents des équipes.")
+    for l in sorted(ligues, key=lambda l: abs(l["correction"]), reverse=True)[:3]:
+        if abs(l["correction"]) >= 0.015:
+            sens = "sous-estimé" if l["correction"] > 0 else "surestimé"
+            lecons.append(f"{nom(l['div'])} : j'avais {sens} les +2,5 buts (annoncé {l['annonce']:.0%}, réel "
+                          f"{l['reel']:.0%} sur {l['n']} matchs). Je corrige de {l['correction']*100:+.0f} points.")
+    mauvais = [l for l in ligues if l["choix"] >= 8 and l["reussite_choix"] is not None and l["reussite_choix"] < 0.55]
+    for l in mauvais[:2]:
+        lecons.append(f"Attention : en {nom(l['div'])}, mes choix ne passent que {l['reussite_choix']:.0%} du temps. "
+                      "Je le prends en compte, mais méfie-toi de ce championnat.")
+    if reussite is not None:
+        lecons.append(f"Mes choix « Sécurité » auraient réussi {reussite:.0%} du temps sur {len(choix)} matchs.")
+    if combis:
+        g = sum(1 for _, ok, _ in combis if ok)
+        lecons.append(f"Combinés de 5 que j'aurais proposés : {g} gagnés sur {len(combis)}.")
+    if gain_test > 0.002:
+        lecons.append(f"Test sur les matchs les plus récents : ces réglages réduisent mon erreur de {gain_test:.1%}.")
+    else:
+        lecons.append("Test sur les matchs les plus récents : mes nouveaux réglages n'apportent pas de gain net, "
+                      "je reste prudent.")
+    return {"n": n, "params": params, "corrections": corr, "gain_test": gain_test,
+            "erreur": sc_final, "calibration_avant": cal_avant, "calibration_apres": cal_apres,
+            "ligues": ligues, "reussite": reussite, "rendement": rendement,
+            "combis": combis, "choix_recents": choix[-25:][::-1], "lecons": lecons}
 
 
 # ----------------------------------------------------------------------------- fiches de match
