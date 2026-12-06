@@ -7,14 +7,18 @@ import streamlit as st
 import config_app as CFG
 import services  # noqa: F401  (recharge le moteur)
 import theme
+import acces
 
 CFG = importlib.reload(CFG)
+acces = importlib.reload(acces)
 importlib.reload(theme)
 importlib.reload(services)
 
 st.set_page_config(page_title=CFG.NOM_APP, page_icon="⚽", layout="centered", initial_sidebar_state="collapsed")
 theme.appliquer()
 theme.css_pages()
+
+acces.initialiser()
 
 # Contrôle d'âge : obligatoire pour un service lié aux paris
 if not st.session_state.get("majeur"):
@@ -40,7 +44,9 @@ pages = {
          st.Page("vues/resultats.py", title="Résultats", icon=":material/task_alt:", url_path="resultats"),
          st.Page("vues/classements.py", title="Classements", icon=":material/leaderboard:", url_path="classements"),
          st.Page("vues/favoris.py", title="Favoris", icon=":material/star:", url_path="favoris"),
-         st.Page("vues/assistant.py", title="Assistant", icon=":material/chat:", url_path="assistant")],
+         st.Page("vues/assistant.py", title="Assistant", icon=":material/chat:", url_path="assistant"),
+         st.Page("vues/activer.py", title="Premium actif" if acces.premium() and not acces.admin() else "Mon accès",
+                 icon=":material/key:", url_path="acces")],
     "Plus": [st.Page("vues/appli.py", title="Créer un combiné", icon=":material/tune:", url_path="combine"),
              st.Page("vues/tarifs.py", title="Premium et tarifs", icon=":material/workspace_premium:", url_path="tarifs"),
              st.Page("vues/faq.py", title="FAQ", icon=":material/help:", url_path="faq"),
@@ -49,6 +55,8 @@ pages = {
              st.Page("vues/legal.py", title="Mentions légales et CGU", icon=":material/gavel:", url_path="mentions-legales"),
              st.Page("vues/confidentialite.py", title="Confidentialité", icon=":material/lock:", url_path="confidentialite")],
 }
+if acces.admin():
+    pages["Admin"] = [st.Page("vues/admin.py", title="Codes d'accès", icon=":material/admin_panel_settings:", url_path="admin")]
 try:
     nav = st.navigation(pages, position="top")
 except TypeError:

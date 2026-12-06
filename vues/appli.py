@@ -15,6 +15,11 @@ import config_app as CFG
 from theme import niveau, risque
 import composants as K
 from composants import pastilles, barre_1x2, COUL
+import acces
+if not acces.premium():
+    st.title("Créer un combiné")
+    acces.mur("Créateur de combinés réservé au Premium", "Choisis le type de pari, le nombre de matchs, la date et l’heure : le combiné se construit tout seul. Suivi de tes combinés et fiabilité détaillée inclus.")
+    st.stop()
 
 
 DOSSIER = os.path.dirname(os.path.abspath(services.__file__))

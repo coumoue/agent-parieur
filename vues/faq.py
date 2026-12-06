@@ -20,8 +20,13 @@ FAQ = [
     ("Pourquoi un combiné de 5 matchs passe-t-il rarement ?", "Les probabilités se multiplient : 5 matchs à 70 % donnent "
      "environ 17 % de chances que tout passe. Le ticket affiche toujours cette chance réelle."),
     ("Quelles sont les heures affichées ?", "Toutes les heures sont en GMT, l'heure d'Abidjan."),
-    ("Comment résilier mon abonnement ?", "Les abonnements sont sans engagement : il suffit de ne pas renouveler. "
-     "Écris-nous si besoin depuis la page Contact."),
+    ("Comment activer le Premium ?", f"Paie {CFG.PRIX_PREMIUM} et reçois ton code personnel. Entre-le dans « Mon accès » : "
+     "le Premium est actif pendant 30 jours."),
+    ("Que se passe-t-il après 30 jours ?", "Ton accès repasse automatiquement en mode gratuit. Pour continuer en Premium, "
+     "demande un nouveau code. Il n'y a aucun prélèvement automatique."),
+    ("Je dois retaper mon code à chaque visite ?", "Non si tu gardes la page en favori après l'activation : ton accès est "
+     "mémorisé dans son adresse. Sinon, entre de nouveau ton code dans « Mon accès »."),
+    ("Puis-je partager mon code ?", "Non, le code est personnel. Un code partagé peut être désactivé."),
 ]
 for q, r in FAQ:
     with st.expander(q):

@@ -1,18 +1,21 @@
 """Mentions légales et conditions générales d'utilisation."""
 import streamlit as st
 
+import acces
 import config_app as CFG
 import theme
 
 st.title("Mentions légales et conditions d'utilisation")
-st.warning("Modèle à faire relire par un juriste avant la commercialisation.")
+if acces.admin():
+    st.warning("(Visible par l'admin uniquement) Modèle à faire relire par un juriste ; compléter les champs dans config_app.py.")
+_ed = [l for l, v in ((f"{CFG.RAISON_SOCIALE}" + (f" ({CFG.FORME_JURIDIQUE})" if CFG.rempli(CFG.FORME_JURIDIQUE) else ""), CFG.RAISON_SOCIALE),
+                       (f"RCCM : {CFG.RCCM}", CFG.RCCM), (f"Compte contribuable : {CFG.COMPTE_CONTRIBUABLE}", CFG.COMPTE_CONTRIBUABLE),
+                       (f"Siège : {CFG.ADRESSE}", CFG.ADRESSE), (f"Responsable de la publication : {CFG.RESPONSABLE_PUBLICATION}", CFG.RESPONSABLE_PUBLICATION),
+                       (f"Contact : {CFG.EMAIL_CONTACT}", CFG.EMAIL_CONTACT)) if CFG.rempli(v)]
+EDITEUR = "\n".join(f"- {l}" for l in _ed) or f"- {CFG.NOM_APP}"
 st.markdown(f"""
 ### Éditeur
-- {CFG.RAISON_SOCIALE} ({CFG.FORME_JURIDIQUE})
-- RCCM : {CFG.RCCM} · Compte contribuable : {CFG.COMPTE_CONTRIBUABLE}
-- Siège : {CFG.ADRESSE}
-- Responsable de la publication : {CFG.RESPONSABLE_PUBLICATION}
-- Contact : {CFG.EMAIL_CONTACT}
+{EDITEUR}
 
 ### Hébergement
 {CFG.HEBERGEUR}

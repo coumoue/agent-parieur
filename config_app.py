@@ -15,20 +15,25 @@ EMAIL_CONTACT = "À compléter (adresse e-mail de contact)"
 WHATSAPP = "À compléter (numéro WhatsApp)"
 HEBERGEUR = "Streamlit Community Cloud (Snowflake Inc.), États-Unis"
 
-# Offres (prix proposés, modifiables)
+# Offres : deux modes seulement
+PRIX_PREMIUM = "5 000 F"
 OFFRES = [
-    {"nom": "Découverte", "prix": "Gratuit", "periode": "",
-     "avantages": ["1 combiné par jour", "Pronostics 1X2 et plus/moins de 2,5 buts",
-                   "Classement des championnats"]},
-    {"nom": "Premium", "prix": "2 000 F", "periode": "par semaine", "vedette": True,
-     "avantages": ["Combinés illimités", "Les 30 types de paris", "Choix de la date, de l'heure et du nombre de matchs",
-                   "Fiches de match complètes", "Autocritique détaillée", "Suivi de mes combinés"]},
-    {"nom": "Premium mensuel", "prix": "6 000 F", "periode": "par mois",
-     "avantages": ["Tout Premium", "25 % moins cher que 4 semaines", "Support prioritaire sur WhatsApp"]},
+    {"nom": "Gratuit", "prix": "0 F", "periode": "sans code",
+     "avantages": ["Pronostic gratuit du jour", "3 pronostics détaillés par jour", "Résultats vérifiés",
+                   "Classements des championnats", "Favoris"]},
+    {"nom": "Premium", "prix": PRIX_PREMIUM, "periode": "par mois (30 jours)", "vedette": True,
+     "avantages": ["Tous les pronostics, toutes les catégories", "Pari du jour et tickets (sûr, cote moyenne, grosse cote)",
+                   "Fiches de match complètes", "Créateur de combinés sur mesure", "Assistant de dialogue",
+                   "Suivi de mes combinés"]},
 ]
+# Comment obtenir un code (affiché sur la page Premium)
+MOYENS_PAIEMENT = "Orange Money, MTN MoMo, Moov Money ou Wave"
 
-# Tant que les comptes et le paiement ne sont pas branchés, tout est accessible gratuitement.
-PAIEMENT_ACTIF = False
+
+def rempli(valeur):
+    """Vrai si l'information a été renseignée (les champs non remplis ne s'affichent pas)."""
+    return bool(valeur) and not str(valeur).startswith("À compléter")
+
 
 # Assistant IA : mettre la clé ANTHROPIC_API_KEY dans les secrets Streamlit pour activer le mode IA.
 IA_ACTIVE = True

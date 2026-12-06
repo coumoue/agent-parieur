@@ -1,6 +1,7 @@
 """Page Pronostics : les matchs à venir par jour, par catégorie de pari et par championnat."""
 import streamlit as st
 
+import acces
 import composants as K
 from services import ap, ligue
 import theme
@@ -10,6 +11,8 @@ K = __import__("importlib").reload(K)
 with st.spinner("Analyse des matchs à venir..."):
     C, A, matchs, _ = K.contexte()
 fiab = K.fiabilites(C)
+PREM = acces.premium()
+libres = K.gratuits_du_jour(matchs)
 s = st.session_state
 fav_l, fav_e = set(s.get("fav_ligues", [])), set(s.get("fav_equipes", []))
 
@@ -40,16 +43,30 @@ vue = [m for m in matchs if (j == "Tous" or m["date"] == j) and (not lig or m["d
 paires = [(m, K.pari_categorie(m, cat, C)) for m in vue]
 paires = [(m, mp) for m, mp in paires if mp]
 
+verrous = set() if PREM else {id(m) for m, _ in paires if id(m) not in libres}
 st.markdown(K.LEGENDE, unsafe_allow_html=True)
-st.caption(f"{len(paires)} match(s) · catégorie : {cat}")
+st.caption(f"{len(paires)} match(s) · catégorie : {cat}" + ("" if PREM else
+           " · Mode gratuit : 3 pronostics offerts par jour, les autres sont réservés au Premium."))
+offerts = [(m, mp) for m, mp in paires if id(m) not in verrous] if not PREM else []
+if offerts:
+    st.markdown("<div class='ligue-tete'>🎁 Pronostics offerts<span>" + str(len(offerts)) + "</span></div>"
+                + "".join(K.ligne_match(m, mp, fiab) for m, mp in offerts), unsafe_allow_html=True)
 if not paires:
     st.info("Aucun match pour ces filtres.")
 elif tri == "Par championnat":
-    K.liste_par_ligue(paires, A["top"], fiab)
+    K.liste_par_ligue(paires, A["top"], fiab, verrous)
 else:
     cle = {"Plus sûrs d'abord": lambda x: -x[1]["p"], "Par heure": lambda x: (x[0]["date"], x[0]["heure"]),
            "Plus fiables d'abord": lambda x: -(fiab.get(x[1]["code"]) or 0)}[tri]
-    st.markdown("".join(K.ligne_match(m, mp, fiab) for m, mp in sorted(paires, key=cle)), unsafe_allow_html=True)
+    if not PREM:  # en gratuit, le tri ne doit pas révéler les pronostics verrouillés
+        cle = lambda x: (id(x[0]) in verrous, x[0]["date"], x[0]["heure"])
+    st.markdown("".join(K.ligne_match(m, mp, fiab, verrou=id(m) in verrous) for m, mp in sorted(paires, key=cle)),
+                unsafe_allow_html=True)
 st.divider()
-K.selecteur_fiche(paires, fiab, "prono")
+if PREM:
+    K.selecteur_fiche(paires, fiab, "prono")
+else:
+    acces.mur("Fiches de match, toutes les catégories et tous les pronostics",
+              "Débloque les pronostics de tous les matchs, les fiches complètes (forme, confrontations, 30 types de paris) "
+              "et les tickets du jour.")
 theme.bandeau_18()

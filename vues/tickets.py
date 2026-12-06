@@ -4,6 +4,7 @@ from datetime import date
 
 import streamlit as st
 
+import acces
 import composants as K
 import config_app as CFG
 from services import ap, M, esc, f_cfa
@@ -17,7 +18,8 @@ fiab = K.fiabilites(C)
 mauvais = {c for c, v in C.get("fiabilite", {}).items() if v is not None and v < 0}
 
 st.title("Tickets")
-prem = "" if CFG.PAIEMENT_ACTIF else " <span style='font-size:.75rem;color:#8FA3B8'>(accès libre pendant le lancement)</span>"
+prem = ""
+PREM = acces.premium()
 if not matchs:
     st.warning("Aucun match à venir dans le calendrier pour l'instant. Il est mis à jour le mardi et le vendredi.")
     st.stop()
@@ -91,9 +93,14 @@ with d:
                 f"<div style='color:#8FA3B8;font-size:.85rem'>Meilleur rapport sûreté / cote (cote 1,50 et +).{prem}</div></div>",
                 unsafe_allow_html=True)
     if pari_jour:
-        st.markdown(K.ligne_match(*pari_jour, fiab), unsafe_allow_html=True)
+        st.markdown(K.ligne_match(*pari_jour, fiab, verrou=not PREM), unsafe_allow_html=True)
 
 st.subheader("Tickets prêts à jouer")
+if not PREM:
+    acces.mur("Tickets réservés aux membres Premium",
+              "Ticket sûr, cote moyenne et grosse cote, composés chaque jour avec mes probabilités et le taux de fiabilité.")
+    theme.bandeau_18()
+    st.stop()
 s = st.session_state
 ex = s.setdefault("t_exclus", {})
 cle_j = str(j)
@@ -106,7 +113,7 @@ t3 = ticket_cible(du_jour, 20.0, 1.60, 3.50, 0.40, 7, exclus)
 s.t_derniers = [(m["dom"], m["ext"]) for t in (t1, t2, t3) for m, _ in t]
 o1, o2, o3 = st.tabs(["Ticket sûr (cote ≈ 2)", "Cote moyenne (≈ 5)", "Grosse cote (20 et +)"])
 with o1:
-    bloc_ticket("Ticket sûr", "Les paris les plus probables, pour doubler la mise.", t1, premium=False)
+    bloc_ticket("Ticket sûr", "Les paris les plus probables, pour doubler la mise.", t1)
 with o2:
     bloc_ticket("Cote moyenne", "Un bon équilibre entre chance de gagner et gain.", t2)
 with o3:

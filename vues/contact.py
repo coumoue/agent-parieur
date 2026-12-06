@@ -6,6 +6,8 @@ import theme
 
 st.title("Contact")
 st.write("Une question, une suggestion, un abonnement ? Écris-nous.")
-st.markdown(f"- **E-mail** : {CFG.EMAIL_CONTACT}\n- **WhatsApp** : {CFG.WHATSAPP}")
+lignes = [f"- **{n}** : {v}" for n, v in (("E-mail", CFG.EMAIL_CONTACT), ("WhatsApp", CFG.WHATSAPP)) if CFG.rempli(v)]
+if lignes:
+    st.markdown("\n".join(lignes))
 st.caption("Nous répondons en général sous 24 heures, du lundi au samedi.")
 theme.bandeau_18()

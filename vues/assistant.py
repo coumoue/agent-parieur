@@ -7,6 +7,11 @@ import assistant as AS
 import config_app as CFG
 import theme
 from services import ap, critique, analyse, classement
+import acces
+if not acces.premium():
+    st.title("Assistant")
+    acces.mur("Assistant réservé au Premium", "Demande tes paris en langage courant (« 5 matchs plus de 2,5 buts demain soir ») et reçois des propositions sur mesure.")
+    st.stop()
 
 AS = __import__("importlib").reload(AS)
 
@@ -27,8 +32,7 @@ def cle_api():
 CLE = cle_api() if CFG.IA_ACTIVE else None
 st.title("Assistant")
 st.caption(("Mode IA : je comprends les demandes libres et je m'appuie sur les pronostics et l'autocritique de l'appli."
-            if CLE else "Mode intégré : je comprends les demandes courantes (type de pari, nombre de matchs, jour, heure). "
-            "Le mode IA, plus libre, sera activé prochainement.")
+            if CLE else "Je comprends les demandes courantes : type de pari, nombre de matchs, jour et heure.")
            + f" {len(ctx['matchs'])} matchs à venir analysés.")
 
 s = st.session_state

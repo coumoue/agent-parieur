@@ -74,9 +74,13 @@ def badge_fiab(code, fiab):
     return f"<span class='fiab' title='Taux de réussite réel de ce type de pari'>🛡 {f:.0%}</span>"
 
 
-def ligne_match(m, mp, fiab=None, score=None, ok=None):
+def ligne_match(m, mp, fiab=None, score=None, ok=None, verrou=False):
     """Une ligne de match : heure, équipes, pari conseillé, confiance, fiabilité et cote."""
     fiab = fiab or {}
+    if verrou:
+        return (f"<div class='lm' style='--c:#5B6E84'><div class='h'>{ap.heure_locale(m['date'], m['heure'])}<small>GMT</small></div>"
+                f"<div class='eq'><div>{esc(m['dom'])}</div><div>{esc(m['ext'])}</div></div>"
+                f"<div class='pr'><b>🔒 Pronostic Premium</b><span class='prem'>PREMIUM</span></div></div>")
     n = niveau(mp["p"]) if mp["code"] != "SCORE" else "moyen"
     if score:
         sd, se = score
@@ -93,12 +97,22 @@ def ligne_match(m, mp, fiab=None, score=None, ok=None):
             f"{badge_fiab(mp['code'], fiab)}{cote}{res}</div></div>")
 
 
-def liste_par_ligue(paires, ordre, fiab):
+def liste_par_ligue(paires, ordre, fiab, verrous=None):
     """Affiche des (match, pari) groupés par championnat."""
+    verrous = verrous or set()
     for div in sorted({m["div"] for m, _ in paires}, key=lambda d: ordre.index(d) if d in ordre else 99):
         lot = [(m, mp) for m, mp in paires if m["div"] == div]
         st.markdown(f"<div class='ligue-tete'>{esc(ligue(div, False))}<span>{len(lot)}</span></div>"
-                    + "".join(ligne_match(m, mp, fiab) for m, mp in lot), unsafe_allow_html=True)
+                    + "".join(ligne_match(m, mp, fiab, verrou=id(m) in verrous) for m, mp in lot), unsafe_allow_html=True)
+
+
+def gratuits_du_jour(matchs, n=3):
+    """Les matchs dont le pronostic est offert en mode gratuit : les n premiers de chaque jour."""
+    ok = set()
+    for d in {m["date"] for m in matchs}:
+        for m in sorted((x for x in matchs if x["date"] == d), key=lambda x: x["heure"])[:n]:
+            ok.add(id(m))
+    return ok
 
 
 def pastilles(forme_eq):

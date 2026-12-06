@@ -1,0 +1,55 @@
+"""Espace administrateur : création et vérification des codes d'activation (accès caché)."""
+from datetime import date
+
+import pandas as pd
+import streamlit as st
+
+import acces
+
+if not acces.admin():
+    st.stop()
+
+st.title("Administration")
+s = st.session_state
+s.setdefault("codes_crees", [])
+
+st.subheader("Créer un code Premium")
+with st.form("nouveau_code"):
+    a, b = st.columns(2)
+    client = a.text_input("Client (nom ou téléphone)", placeholder="ex. Kouassi 07 00 00 00")
+    debut = b.date_input("Début de l'abonnement", date.today(), format="DD/MM/YYYY")
+    c, d = st.columns(2)
+    jours = c.number_input("Durée (jours)", 1, 366, acces.DUREE_JOURS)
+    nb = d.number_input("Nombre de codes", 1, 50, 1)
+    go = st.form_submit_button("Créer", type="primary", width="stretch")
+if go:
+    for _ in range(int(nb)):
+        code, fin = acces.creer_code(debut, int(jours))
+        s.codes_crees.insert(0, {"Client": client, "Code": code, "Début": debut.strftime("%d/%m/%Y"),
+                                 "Fin": fin.strftime("%d/%m/%Y"), "Créé le": date.today().strftime("%d/%m/%Y")})
+if s.codes_crees:
+    st.markdown(f"Dernier code : ")
+    st.code(s.codes_crees[0]["Code"], language=None)
+    st.caption(f"Valable jusqu'au {s.codes_crees[0]['Fin']}. Envoie-le au client (WhatsApp, SMS).")
+    df = pd.DataFrame(s.codes_crees)
+    st.dataframe(df, hide_index=True, width="stretch")
+    st.download_button("Télécharger la liste (à garder dans tes dossiers)", df.to_csv(index=False, sep=";").encode("utf-8-sig"),
+                       f"codes_{date.today():%Y%m%d}.csv", "text/csv", width="stretch")
+    st.caption("La liste n'est pas conservée par l'appli : télécharge-la après chaque création.")
+
+st.subheader("Vérifier un code")
+v = st.text_input("Code à vérifier", key="verif")
+if v.strip():
+    fin, err = acces.verifier(v)
+    if err:
+        st.error(err)
+    else:
+        st.success(f"Code valable jusqu'au {fin:%d/%m/%Y} ({(fin - date.today()).days} jour(s) restant(s)).")
+
+with st.expander("Désactiver un code avant sa fin"):
+    st.write("Dans Streamlit : Manage app > Settings > Secrets, ajoute le code à la liste CODES_BLOQUES, par exemple :")
+    st.code('CODES_BLOQUES = ["ABCD-EFGH-IJKL-MNOP"]', language="toml")
+
+if st.button("Quitter le mode administrateur"):
+    s["admin"] = False
+    st.rerun()
