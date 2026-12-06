@@ -20,7 +20,11 @@ Cinq onglets :
 Cotes : réelles (moyenne des bookmakers) pour 1X2 et plus/moins de 2,5 buts ; estimées pour les
 autres paris, à vérifier chez ton bookmaker.
 
-Fichiers : `app.py` (l'appli), `marches.py` (moteur multi-paris et autocritique), `agent_parieur.py` (données et modèle), `requirements.txt`, `.streamlit/config.toml` (couleurs).
+Pages : Accueil, Pronostics, Tarifs, FAQ, Jeu responsable, Contact, Mentions légales et CGU,
+Confidentialité, avec un contrôle d'âge 18+ à l'entrée. Les infos de l'entreprise et les prix se
+modifient dans `config_app.py`.
+
+Fichiers : `app.py` (navigation), `vues/` (les pages), `marches.py` (moteur multi-paris et autocritique), `agent_parieur.py` (données et modèle), `requirements.txt`, `.streamlit/config.toml` (couleurs).
 
 ## Mettre l'appli en ligne gratuitement (accessible partout)
 Avec Streamlit Community Cloud :
