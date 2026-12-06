@@ -26,6 +26,11 @@ def analyse(top, jours, reglages_json):
 
 
 @st.cache_data(ttl=3 * 3600, show_spinner=False)
+def recents(divs, reglages_json, fiab_json, jours=7):
+    return M.resultats_recents(list(divs), json.loads(reglages_json), json.loads(fiab_json), jours)
+
+
+@st.cache_data(ttl=3 * 3600, show_spinner=False)
 def historique_ligue(div):
     return ap.matchs_ligue(div)
 

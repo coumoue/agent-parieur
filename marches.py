@@ -429,3 +429,35 @@ def autocritique(divs, min_matchs=300):
 
 def resultat(div, d, dom, ext):
     return ap.resultat_match(div, d, dom, ext)
+
+
+def resultats_recents(divs, reglages, fiabilite=None, jours=7):
+    """Ce que l'appli aurait conseillé sur les matchs déjà joués des derniers jours (prédits
+    uniquement avec les matchs d'avant), puis vérifié sur le vrai score."""
+    reg = {**REGLAGES_DEFAUT, **(reglages or {})}
+    saison, saison_prec = ap.code_saison(), ap.code_saison(decalage=1)
+    recs = []
+    for d in divs:
+        try:
+            recs += _rejouer(d, saison, saison_prec, reg["prior"], reg["poids_prec"], debut=0)
+        except Exception:
+            continue
+    if not recs:
+        return []
+    dernier = max(r["date"] for r in recs)
+    limite = dernier - timedelta(days=jours - 1)
+    out = []
+    for r in recs:
+        if r["date"] < limite:
+            continue
+        f = reg["facteurs"].get(r["div"], 1.0)
+        p = probas_finales(probas_modele(r["ld"] * f, r["le"] * f), r["pmar"], reg)
+        cotes = {c: (r["reelles"][c], True) if c in r["reelles"] else (cote_estimee(p[c]), False) for c in MARCHES}
+        mp = meilleur_pari({"p": p, "cotes": cotes}, 1.25, fiabilite)
+        if not mp:
+            continue
+        out.append({"div": r["div"], "date": r["date"], "dom": r["dom"], "ext": r["ext"],
+                    "bd": r["bd"], "be": r["be"], "code": mp["code"], "p": mp["p"], "cote": mp["cote"],
+                    "ok": gagne(mp["code"], r["bd"], r["be"])})
+    out.sort(key=lambda x: (x["date"], x["div"]), reverse=True)
+    return out
