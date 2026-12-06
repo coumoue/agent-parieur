@@ -29,3 +29,6 @@ OFFRES = [
 
 # Tant que les comptes et le paiement ne sont pas branchés, tout est accessible gratuitement.
 PAIEMENT_ACTIF = False
+
+# Assistant IA : mettre la clé ANTHROPIC_API_KEY dans les secrets Streamlit pour activer le mode IA.
+IA_ACTIVE = True

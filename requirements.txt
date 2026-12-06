@@ -2,3 +2,4 @@ streamlit>=1.45
 altair
 pandas
 tzdata
+anthropic>=2.0

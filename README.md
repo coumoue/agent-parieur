@@ -20,7 +20,7 @@ Cinq onglets :
 Cotes : réelles (moyenne des bookmakers) pour 1X2 et plus/moins de 2,5 buts ; estimées pour les
 autres paris, à vérifier chez ton bookmaker.
 
-Pages : Accueil, Pronostics, Tarifs, FAQ, Jeu responsable, Contact, Mentions légales et CGU,
+Pages : Accueil, Pronostics, Assistant (dialogue), Tarifs, FAQ, Jeu responsable, Contact, Mentions légales et CGU,
 Confidentialité, avec un contrôle d'âge 18+ à l'entrée. Les infos de l'entreprise et les prix se
 modifient dans `config_app.py`.
 
@@ -56,3 +56,12 @@ Version ligne de commande, sans interface : `python agent_parieur.py combine`.
 Un combiné de 5 matchs perd la grande majorité du temps : à 65 % par match, il passe
 environ 1 fois sur 9. Regarde l'onglet Autocritique avant de miser.
 Outil d'analyse uniquement, aucune garantie de gain. Joue de façon responsable.
+
+## Assistant (boîte de dialogue)
+Page « Assistant » : tu écris ta demande en français (« 4 matchs plus de 2,5 buts demain après 18h »,
+« les mêmes paris mais d'autres matchs », « qu'as-tu appris ? ») et il propose un combiné à partir des
+pronostics et de l'autocritique du moment.
+- **Mode intégré** (gratuit, actif par défaut) : comprend les demandes courantes.
+- **Mode IA** (Claude, payant à l'usage) : comprend toutes les demandes et discute librement. Pour
+  l'activer, ajoute dans Streamlit Cloud (Manage app > Settings > Secrets) :
+  `ANTHROPIC_API_KEY = "ta-clé"`. Le modèle se règle dans `assistant.py` (MODELE_IA).

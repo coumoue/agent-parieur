@@ -36,6 +36,7 @@ if not st.session_state.get("majeur"):
 pages = {
     "": [st.Page("vues/accueil.py", title="Accueil", url_path="accueil", default=True),
          st.Page("vues/appli.py", title="Pronostics", url_path="pronostics"),
+         st.Page("vues/assistant.py", title="Assistant", url_path="assistant"),
          st.Page("vues/tarifs.py", title="Tarifs", url_path="tarifs"),
          st.Page("vues/faq.py", title="FAQ", url_path="faq")],
     "Infos": [st.Page("vues/jeu_responsable.py", title="Jeu responsable", url_path="jeu-responsable"),
