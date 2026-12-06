@@ -412,5 +412,18 @@ def main():
     {"championnats": cmd_championnats, "combine": cmd_combine, "backtest": cmd_backtest}[args.cmd](args)
 
 
+def _dans_streamlit():
+    try:
+        from streamlit import runtime
+        return runtime.exists()
+    except Exception:
+        return False
+
+
 if __name__ == "__main__":
-    main()
+    if _dans_streamlit():
+        # Si Streamlit Cloud lance ce fichier au lieu de app.py, on affiche quand même l'appli.
+        import runpy
+        runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py"), run_name="__main__")
+    else:
+        main()
