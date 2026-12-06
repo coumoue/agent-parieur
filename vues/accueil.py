@@ -20,8 +20,11 @@ et compose tes combinés sur mesure. Chaque jour, il revérifie ses anciens pron
 <div><b>{C['n']:,}</b>matchs revérifiés</div><div><b>{len(matchs)}</b>matchs analysés à venir</div></div></div>""".replace(",", " "),
             unsafe_allow_html=True)
 c1, c2 = st.columns(2)
-c1.page_link("vues/appli.py", label="Voir les pronostics du jour", icon=":material/sports_soccer:", width="stretch")
-c2.page_link("vues/tarifs.py", label="Découvrir les offres", icon=":material/workspace_premium:", width="stretch")
+c1.page_link("vues/pronostics.py", label="Pronostics du jour", icon=":material/sports_soccer:", width="stretch")
+c2.page_link("vues/tickets.py", label="Tickets et pari du jour", icon=":material/confirmation_number:", width="stretch")
+c3, c4 = st.columns(2)
+c3.page_link("vues/resultats.py", label="Résultats vérifiés", icon=":material/task_alt:", width="stretch")
+c4.page_link("vues/classements.py", label="Classements", icon=":material/leaderboard:", width="stretch")
 
 st.subheader("Pourquoi c'est différent")
 st.markdown("""<div class="atouts">
@@ -31,8 +34,8 @@ paris combinés : 30 pronostics par match.</span></div>
 le combiné se construit tout seul.</span></div>
 <div class="atout"><b>Autocritique permanente</b><span>Chaque pronostic passé est vérifié sur le vrai score.
 Les erreurs servent à corriger les suivants.</span></div>
-<div class="atout"><b>Transparence totale</b><span>Taux de réussite réel par type de pari, points faibles affichés,
-cotes réelles ou estimées clairement indiquées.</span></div>
+<div class="atout"><b>🛡 Taux de fiabilité</b><span>Notre particularité : chaque pronostic affiche le taux de
+réussite réel de son type de pari, vérifié sur les vrais scores. Points faibles affichés, rien de caché.</span></div>
 </div>""", unsafe_allow_html=True)
 
 # Aperçu : 3 pronostics les plus sûrs à venir
@@ -47,7 +50,7 @@ if S["choix"]:
 <div class="equipes">{esc(m['dom'])}<br>{esc(m['ext'])}</div>
 <div class="cote"><small>cote</small><b>{c['cote']:.2f}</b></div></div>
 <div class="pari">{esc(M.MARCHES[c['code']]['nom'])}</div></div>""", unsafe_allow_html=True)
-    st.page_link("vues/appli.py", label="Tous les pronostics et le constructeur de combinés", icon=":material/arrow_forward:")
+    st.page_link("vues/pronostics.py", label="Tous les pronostics du jour", icon=":material/arrow_forward:")
 
 st.subheader("Comment ça marche")
 st.markdown("""<div class="etapes">

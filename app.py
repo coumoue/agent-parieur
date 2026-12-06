@@ -34,15 +34,20 @@ if not st.session_state.get("majeur"):
     st.stop()
 
 pages = {
-    "": [st.Page("vues/accueil.py", title="Accueil", url_path="accueil", default=True),
-         st.Page("vues/appli.py", title="Pronostics", url_path="pronostics"),
-         st.Page("vues/assistant.py", title="Assistant", url_path="assistant"),
-         st.Page("vues/tarifs.py", title="Tarifs", url_path="tarifs"),
-         st.Page("vues/faq.py", title="FAQ", url_path="faq")],
-    "Infos": [st.Page("vues/jeu_responsable.py", title="Jeu responsable", url_path="jeu-responsable"),
-              st.Page("vues/contact.py", title="Contact", url_path="contact"),
-              st.Page("vues/legal.py", title="Mentions légales et CGU", url_path="mentions-legales"),
-              st.Page("vues/confidentialite.py", title="Confidentialité", url_path="confidentialite")],
+    "": [st.Page("vues/accueil.py", title="Accueil", icon=":material/home:", url_path="accueil", default=True),
+         st.Page("vues/pronostics.py", title="Pronostics", icon=":material/sports_soccer:", url_path="pronostics"),
+         st.Page("vues/tickets.py", title="Tickets", icon=":material/confirmation_number:", url_path="tickets"),
+         st.Page("vues/resultats.py", title="Résultats", icon=":material/task_alt:", url_path="resultats"),
+         st.Page("vues/classements.py", title="Classements", icon=":material/leaderboard:", url_path="classements"),
+         st.Page("vues/favoris.py", title="Favoris", icon=":material/star:", url_path="favoris"),
+         st.Page("vues/assistant.py", title="Assistant", icon=":material/chat:", url_path="assistant")],
+    "Plus": [st.Page("vues/appli.py", title="Créer un combiné", icon=":material/tune:", url_path="combine"),
+             st.Page("vues/tarifs.py", title="Premium et tarifs", icon=":material/workspace_premium:", url_path="tarifs"),
+             st.Page("vues/faq.py", title="FAQ", icon=":material/help:", url_path="faq"),
+             st.Page("vues/jeu_responsable.py", title="Jeu responsable", icon=":material/health_and_safety:", url_path="jeu-responsable"),
+             st.Page("vues/contact.py", title="Contact", icon=":material/mail:", url_path="contact"),
+             st.Page("vues/legal.py", title="Mentions légales et CGU", icon=":material/gavel:", url_path="mentions-legales"),
+             st.Page("vues/confidentialite.py", title="Confidentialité", icon=":material/lock:", url_path="confidentialite")],
 }
 try:
     nav = st.navigation(pages, position="top")

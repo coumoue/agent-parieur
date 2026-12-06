@@ -1,0 +1,181 @@
+"""Briques d'affichage partagées par les pages : lignes de match, fiche de match, taux de fiabilité."""
+import json
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+from services import ap, M, critique, analyse, classement, historique_ligue, esc, ligue, nom_pari
+from theme import niveau
+
+COUL = {"haut": "#2EE59D", "moyen": "#FFC94D", "bas": "#FF6B6B"}
+
+LEGENDE = ("<div class='legende'><span><i style='background:#2EE59D'></i>Confiance forte (75 % et +)</span>"
+           "<span><i style='background:#FFC94D'></i>Moyenne (60 à 74 %)</span>"
+           "<span><i style='background:#FF6B6B'></i>Faible (moins de 60 %)</span>"
+           "<span>🛡 Fiabilité = taux de réussite réel de ce type de pari, vérifié sur les vrais scores</span></div>")
+
+# Catégories de pronostics (comme dans les applis du genre) : nom -> codes de paris possibles
+CATEGORIES = {
+    "Meilleur pari": None,
+    "Victoire domicile": ["1"],
+    "Match nul": ["X"],
+    "Victoire extérieur": ["2"],
+    "Double chance": ["1X", "X2", "12"],
+    "Plus de 1,5 but": ["O15"],
+    "Plus de 2,5 buts": ["O25"],
+    "Moins de 3,5 buts": ["U35"],
+    "Les deux marquent": ["BTTS"],
+    "Score exact": "SCORE",
+}
+
+
+# ----------------------------------------------------------------------------- données communes
+
+def contexte(top=12, jours=10):
+    """Autocritique + analyse des matchs à venir (en cache), matchs pas encore commencés."""
+    top_divs = tuple(r["div"] for r in classement(ap.code_saison())[:top])
+    C = critique(top_divs)
+    A = analyse(top, jours, json.dumps(C["reglages"], sort_keys=True))
+    matchs = [m for m in A["matchs"] if not ap.deja_commence(m)]
+    return C, A, matchs, top_divs
+
+
+def fiabilites(C):
+    """Taux de fiabilité de chaque type de pari : % de réussite réel quand l'appli le conseillait
+    (proba annoncée de 60 % ou plus), mesuré par l'autocritique sur les matchs déjà joués."""
+    return {l["code"]: l["reussite"] for l in C.get("marches", [])
+            if l.get("reussite") is not None and l.get("choix", 0) >= 15}
+
+
+def pari_categorie(m, cat, C):
+    """Le pari d'un match pour une catégorie donnée (dict code, p, cote, reelle) ou None."""
+    codes = CATEGORIES[cat]
+    if codes is None:
+        return M.meilleur_pari(m, 1.25, C.get("fiabilite"))
+    if codes == "SCORE":
+        p, s = m["scores"][0]
+        return {"code": "SCORE", "p": p, "cote": round(0.93 / p, 2) if p else None, "reelle": False, "score": s}
+    best = max(codes, key=lambda c: m["p"][c])
+    cote, reelle = m["cotes"][best]
+    return {"code": best, "p": m["p"][best], "cote": cote, "reelle": reelle}
+
+
+def libelle(mp):
+    return f"Score exact {mp['score']}" if mp["code"] == "SCORE" else nom_pari(mp["code"])
+
+
+# ----------------------------------------------------------------------------- affichage
+
+def badge_fiab(code, fiab):
+    f = fiab.get(code)
+    if f is None:
+        return ""
+    return f"<span class='fiab' title='Taux de réussite réel de ce type de pari'>🛡 {f:.0%}</span>"
+
+
+def ligne_match(m, mp, fiab=None, score=None, ok=None):
+    """Une ligne de match : heure, équipes, pari conseillé, confiance, fiabilité et cote."""
+    fiab = fiab or {}
+    n = niveau(mp["p"]) if mp["code"] != "SCORE" else "moyen"
+    if score:
+        sd, se = score
+        eqs = (f"<div>{esc(m['dom'])}<span class='sc'>{sd}</span></div>"
+               f"<div>{esc(m['ext'])}<span class='sc'>{se}</span></div>")
+        haut = f"{m['date']:%d/%m}<small>terminé</small>"
+    else:
+        eqs = f"<div>{esc(m['dom'])}</div><div>{esc(m['ext'])}</div>"
+        haut = f"{ap.heure_locale(m['date'], m['heure'])}<small>GMT</small>"
+    res = "" if ok is None else f"<span class='res {'ok' if ok else 'ko'}'>{'✓' if ok else '✗'}</span>"
+    cote = f"<span class='mini-cote'>{mp['cote']:.2f}</span>" if mp.get("cote") else ""
+    return (f"<div class='lm' style='--c:{COUL[n]}'><div class='h'>{haut}</div><div class='eq'>{eqs}</div>"
+            f"<div class='pr'><b>{esc(libelle(mp))}</b><span class='conf {n}'>{mp['p']:.0%}</span>"
+            f"{badge_fiab(mp['code'], fiab)}{cote}{res}</div></div>")
+
+
+def liste_par_ligue(paires, ordre, fiab):
+    """Affiche des (match, pari) groupés par championnat."""
+    for div in sorted({m["div"] for m, _ in paires}, key=lambda d: ordre.index(d) if d in ordre else 99):
+        lot = [(m, mp) for m, mp in paires if m["div"] == div]
+        st.markdown(f"<div class='ligue-tete'>{esc(ligue(div, False))}<span>{len(lot)}</span></div>"
+                    + "".join(ligne_match(m, mp, fiab) for m, mp in lot), unsafe_allow_html=True)
+
+
+def pastilles(forme_eq):
+    return "".join(f'<i class="{r["resultat"]}">{r["resultat"]}</i>' for r in reversed(forme_eq[:5]))
+
+
+def barre_1x2(p):
+    a, b, c = p["1"], p["X"], p["2"]
+    return (f'<div class="bar3"><div style="width:{a*100:.0f}%;background:#2EE59D">1 · {a:.0%}</div>'
+            f'<div style="width:{b*100:.0f}%;background:#8FA3B8">X · {b:.0%}</div>'
+            f'<div style="width:{c*100:.0f}%;background:#FFC94D">2 · {c:.0%}</div></div>')
+
+
+def fiche_match(m, hist, f_d, f_e, fiab=None):
+    fiab = fiab or {}
+    st.markdown(barre_1x2(m["p"]), unsafe_allow_html=True)
+    tot, scores = ap.distribution_buts(m["lam_dom"], m["lam_ext"])
+    df = pd.DataFrame({"Buts": [str(k) for k in range(7)] + ["7+"], "Proba": tot})
+    graph = alt.Chart(df).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color="#2EE59D").encode(
+        x=alt.X("Buts:N", sort=None, title="Total de buts dans le match"),
+        y=alt.Y("Proba:Q", axis=alt.Axis(format="%"), title=None),
+        tooltip=[alt.Tooltip("Buts:N"), alt.Tooltip("Proba:Q", format=".0%")]).properties(height=180)
+    st.altair_chart(graph, width="stretch")
+    st.caption("Scores exacts les plus probables : " + " · ".join(f"{s} ({p:.0%})" for p, s in scores)
+               + f"  |  Buts attendus : {m['dom']} {m['lam_dom']:.1f}, {m['ext']} {m['lam_ext']:.1f}")
+    st.markdown("**Tous les pronostics du match**")
+    lignes = []
+    for c, mk in M.MARCHES.items():
+        cote, reelle = m["cotes"][c]
+        f = fiab.get(c)
+        lignes.append({"Type": mk["famille"], "Pari": mk["nom"], "Proba": round(100 * m["p"][c]),
+                       "Fiabilité": round(100 * f) if f is not None else None,
+                       "Cote juste": round(1 / m["p"][c], 2), "Cote": cote,
+                       "Source cote": "bookmakers" if reelle else "estimée"})
+    st.dataframe(pd.DataFrame(lignes), hide_index=True, width="stretch", height=320,
+                 column_config={"Proba": st.column_config.ProgressColumn("Proba %", min_value=0, max_value=100, format="%d%%"),
+                                "Fiabilité": st.column_config.NumberColumn("Fiabilité %", format="%d%%",
+                                    help="Taux de réussite réel de ce type de pari quand je le conseille"),
+                                "Cote juste": st.column_config.NumberColumn(format="%.2f", help="1 / proba : en dessous de cette cote, le pari ne vaut pas le coup"),
+                                "Cote": st.column_config.NumberColumn(format="%.2f")})
+    g, d = st.columns(2)
+    for col, eq, fo in ((g, m["dom"], f_d), (d, m["ext"], f_e)):
+        with col:
+            st.markdown(f"**{esc(eq)}** : derniers matchs")
+            if fo:
+                st.dataframe(pd.DataFrame([{"Date": r["date"].strftime("%d/%m"), "": r["lieu"],
+                                            "Adversaire": r["adversaire"], "Score": r["score"]} for r in fo]),
+                             hide_index=True, width="stretch")
+    h2h = ap.confrontations(hist, m["dom"], m["ext"])
+    st.markdown("**Confrontations directes** (3 dernières saisons)")
+    if h2h:
+        st.dataframe(pd.DataFrame([{"Date": r["date"].strftime("%d/%m/%Y"), "Match": r["match"]} for r in h2h]),
+                     hide_index=True, width="stretch")
+    else:
+        st.caption("Aucune confrontation récente dans ce championnat.")
+
+
+@st.dialog("Fiche du match", width="large")
+def dialogue_match(m, fiab):
+    hist = historique_ligue(m["div"])
+    f_d, f_e = ap.forme(hist, m["dom"]), ap.forme(hist, m["ext"])
+    st.markdown(f"<div class='carte'><div class='haut'><span>{ap.jour(m['date'])} · "
+                f"{ap.heure_locale(m['date'], m['heure'])} GMT</span><span class='badge'>{esc(ligue(m['div'], False))}</span></div>"
+                f"<div class='equipes' style='margin-top:8px'>{esc(m['dom'])}<span class='f'>{pastilles(f_d)}</span><br>"
+                f"{esc(m['ext'])}<span class='f'>{pastilles(f_e)}</span></div></div>", unsafe_allow_html=True)
+    mp = M.meilleur_pari(m, 1.25, None)
+    if mp:
+        st.markdown(ligne_match(m, mp, fiab), unsafe_allow_html=True)
+    fiche_match(m, hist, f_d, f_e, fiab)
+
+
+def selecteur_fiche(paires, fiab, cle):
+    """Choisir un match de la liste et ouvrir sa fiche."""
+    if not paires:
+        return
+    a, b = st.columns([3, 1], vertical_alignment="bottom")
+    i = a.selectbox("Fiche d'un match", range(len(paires)), key=f"sel_{cle}",
+                    format_func=lambda i: f"{paires[i][0]['dom']} – {paires[i][0]['ext']} ({ligue(paires[i][0]['div'])})")
+    if b.button("Ouvrir", key=f"btn_{cle}", width="stretch", type="primary"):
+        dialogue_match(paires[i][0], fiab)

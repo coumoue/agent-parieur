@@ -41,6 +41,22 @@ def classement(saison):
 
 
 @st.cache_data(ttl=3 * 3600, show_spinner=False)
+def table_ligue(div):
+    """Classement du championnat (3 points la victoire)."""
+    t = {}
+    for m in ap.charger_resultats(div, ap.code_saison()):
+        for eq, bp, bc in ((m["dom"], m["bd"], m["be"]), (m["ext"], m["be"], m["bd"])):
+            r = t.setdefault(eq, {"MJ": 0, "V": 0, "N": 0, "D": 0, "BP": 0, "BC": 0, "f": []})
+            res = "V" if bp > bc else ("N" if bp == bc else "D")
+            r["MJ"] += 1; r[res] += 1; r["BP"] += bp; r["BC"] += bc; r["f"].append(res)
+    lignes = [{"Équipe": eq, "MJ": r["MJ"], "V": r["V"], "N": r["N"], "D": r["D"], "BP": r["BP"], "BC": r["BC"],
+               "Diff": r["BP"] - r["BC"], "Pts": 3 * r["V"] + r["N"], "Forme": " ".join(r["f"][-5:])}
+              for eq, r in t.items()]
+    lignes.sort(key=lambda l: (-l["Pts"], -l["Diff"], -l["BP"]))
+    return [{"#": i, **l} for i, l in enumerate(lignes, 1)]
+
+
+@st.cache_data(ttl=3 * 3600, show_spinner=False)
 def equipes(div):
     return ap.stats_equipes(div)
 

@@ -1,4 +1,4 @@
-"""Page Pronostics : combinés sur mesure, pronostics, autocritique, mes combinés, championnats."""
+"""Page Créer un combiné : combinés sur mesure, tableau des pronostics, fiabilité (autocritique), mes combinés."""
 import json
 import os
 import uuid
@@ -13,8 +13,9 @@ from services import (ap, M, critique, analyse, recents, historique_ligue, class
                       esc, ligue, f_cfa, nom_pari, cle_match)
 import config_app as CFG
 from theme import niveau, risque
+import composants as K
+from composants import pastilles, barre_1x2, COUL
 
-COUL = {"haut": "#2EE59D", "moyen": "#FFC94D", "bas": "#FF6B6B"}
 
 DOSSIER = os.path.dirname(os.path.abspath(services.__file__))
 FICHIER_HISTO = os.path.join(DOSSIER, "donnees", "historique.json")
@@ -59,17 +60,6 @@ def statut_combine(combi):
 
 # ----------------------------------------------------------------------------- affichage
 
-def pastilles(forme_eq):
-    return "".join(f'<i class="{r["resultat"]}">{r["resultat"]}</i>' for r in reversed(forme_eq[:5]))
-
-
-def barre_1x2(p):
-    a, b, c = p["1"], p["X"], p["2"]
-    return (f'<div class="bar3"><div style="width:{a*100:.0f}%;background:#2EE59D">1 · {a:.0%}</div>'
-            f'<div style="width:{b*100:.0f}%;background:#8FA3B8">X · {b:.0%}</div>'
-            f'<div style="width:{c*100:.0f}%;background:#FFC94D">2 · {c:.0%}</div></div>')
-
-
 def carte_pari(sel, num=None):
     m = sel["match"]
     hist = historique_ligue(m["div"])
@@ -87,46 +77,7 @@ def carte_pari(sel, num=None):
 <span>Score probable <b>{m['scores'][0][1]}</b></span><span>1 / X / 2 <b>{m['p']['1']:.0%} / {m['p']['X']:.0%} / {m['p']['2']:.0%}</b></span></div></div>""",
                 unsafe_allow_html=True)
     with st.expander("Fiche du match et tous les pronostics"):
-        fiche_match(m, hist, f_d, f_e)
-
-
-def fiche_match(m, hist, f_d, f_e):
-    st.markdown(barre_1x2(m["p"]), unsafe_allow_html=True)
-    tot, scores = ap.distribution_buts(m["lam_dom"], m["lam_ext"])
-    df = pd.DataFrame({"Buts": [str(k) for k in range(7)] + ["7+"], "Proba": tot})
-    graph = alt.Chart(df).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color="#2EE59D").encode(
-        x=alt.X("Buts:N", sort=None, title="Total de buts dans le match"),
-        y=alt.Y("Proba:Q", axis=alt.Axis(format="%"), title=None),
-        tooltip=[alt.Tooltip("Buts:N"), alt.Tooltip("Proba:Q", format=".0%")]).properties(height=180)
-    st.altair_chart(graph, width="stretch")
-    st.caption("Scores les plus probables : " + " · ".join(f"{s} ({p:.0%})" for p, s in scores)
-               + f"  |  Buts attendus : {esc(m['dom'])} {m['lam_dom']:.1f}, {esc(m['ext'])} {m['lam_ext']:.1f}")
-    st.markdown("**Tous les pronostics**")
-    lignes = []
-    for c, mk in M.MARCHES.items():
-        cote, reelle = m["cotes"][c]
-        lignes.append({"Type": mk["famille"], "Pari": mk["nom"], "Proba": round(100 * m["p"][c]),
-                       "Cote juste": round(1 / m["p"][c], 2), "Cote": cote,
-                       "Source cote": "bookmakers" if reelle else "estimée"})
-    st.dataframe(pd.DataFrame(lignes), hide_index=True, width="stretch", height=320,
-                 column_config={"Proba": st.column_config.ProgressColumn("Proba %", min_value=0, max_value=100, format="%d%%"),
-                                "Cote juste": st.column_config.NumberColumn(format="%.2f", help="1 / proba : en dessous de cette cote, le pari ne vaut pas le coup"),
-                                "Cote": st.column_config.NumberColumn(format="%.2f")})
-    g, d = st.columns(2)
-    for col, eq, fo in ((g, m["dom"], f_d), (d, m["ext"], f_e)):
-        with col:
-            st.markdown(f"**{esc(eq)}** : derniers matchs")
-            if fo:
-                st.dataframe(pd.DataFrame([{"Date": r["date"].strftime("%d/%m"), "": r["lieu"],
-                                            "Adversaire": r["adversaire"], "Score": r["score"]} for r in fo]),
-                             hide_index=True, width="stretch")
-    h2h = ap.confrontations(hist, m["dom"], m["ext"])
-    st.markdown("**Confrontations directes** (3 dernières saisons)")
-    if h2h:
-        st.dataframe(pd.DataFrame([{"Date": r["date"].strftime("%d/%m/%Y"), "Match": r["match"]} for r in h2h]),
-                     hide_index=True, width="stretch")
-    else:
-        st.caption("Aucune confrontation récente dans ce championnat.")
+        K.fiche_match(m, hist, f_d, f_e, K.fiabilites(C))
 
 
 def ticket(choix, mise, cle_bouton, origine):
@@ -179,94 +130,14 @@ with st.spinner("Vérification de mes pronostics passés et analyse des matchs �
     C = critique(top_divs)
     A = analyse(top, jours, json.dumps(C["reglages"], sort_keys=True))
 matchs = [m for m in A["matchs"] if debut_periode <= ap.coup_envoi_local(m["date"], m["heure"]) <= fin_periode]
-st.markdown(f"""<div class="hero"><h1>Agent parieur</h1>
+st.markdown(f"""<div class="hero"><h1>Créer un combiné</h1>
 <p>Pronostics sur {len(M.MARCHES)} types de paris et combinés sur mesure, qui s'améliorent en vérifiant leurs erreurs.</p>
 <div class="kpis"><div><b>{len(matchs)}</b>matchs analysés</div><div><b>{len(A['top'])}</b>championnats</div>
 <div><b>{C['n']}</b>matchs revérifiés</div><div><b>{debut_periode:%d/%m %H:%M} → {fin_periode:%d/%m %H:%M}</b>période (GMT)</div></div></div>""",
             unsafe_allow_html=True)
 
-t_matchs, t_combi, t_prono, t_res, t_auto, t_mes, t_ligues = st.tabs(
-    ["Matchs", "Combiné", "Pronostics", "Résultats", "Autocritique", "Mes combinés", "Championnats"])
-
-LEGENDE = ("<div class='legende'><span><i style='background:#2EE59D'></i>Confiance forte (75 % et +)</span>"
-           "<span><i style='background:#FFC94D'></i>Moyenne (60 à 74 %)</span>"
-           "<span><i style='background:#FF6B6B'></i>Faible (moins de 60 %)</span></div>")
-
-
-def ligne_match(m, mp, score=None, ok=None):
-    """Une ligne de match compacte : heure, équipes, pari conseillé, confiance et cote."""
-    n = niveau(mp["p"])
-    if score:
-        sd, se = score
-        eqs = (f"<div>{esc(m['dom'])}<span class='sc'>{sd}</span></div>"
-               f"<div>{esc(m['ext'])}<span class='sc'>{se}</span></div>")
-        haut = f"{m['date']:%d/%m}<small>terminé</small>"
-    else:
-        eqs = f"<div>{esc(m['dom'])}</div><div>{esc(m['ext'])}</div>"
-        haut = f"{ap.heure_locale(m['date'], m['heure'])}<small>GMT</small>"
-    res = "" if ok is None else f"<span class='res {'ok' if ok else 'ko'}'>{'✓' if ok else '✗'}</span>"
-    return (f"<div class='lm' style='--c:{COUL[n]}'><div class='h'>{haut}</div><div class='eq'>{eqs}</div>"
-            f"<div class='pr'><b>{esc(nom_pari(mp['code']))}</b><span class='conf {n}'>{mp['p']:.0%}</span>"
-            f"<span class='mini-cote'>{mp['cote']:.2f}</span>{res}</div></div>")
-
-
-# --- Matchs du jour, par championnat
-with t_matchs:
-    if not matchs:
-        st.warning("Aucun match ne commence dans cette période dans ces championnats. Le calendrier est mis à jour "
-                   "le mardi et le vendredi : élargis la période des matchs plus haut.")
-    else:
-        jours_m = sorted({m["date"] for m in matchs})
-        j_sel = st.segmented_control("Jour", jours_m, default=jours_m[0], format_func=ap.jour,
-                                     label_visibility="collapsed", key="jour_matchs") or jours_m[0]
-        g1, g2 = st.columns([2, 1])
-        lig_m = g1.multiselect("Championnats", sorted({m["div"] for m in matchs}, key=lambda d: A["top"].index(d)),
-                               format_func=ligue, placeholder="Tous les championnats", label_visibility="collapsed")
-        tri = g2.selectbox("Tri", ["Par championnat", "Plus sûrs d'abord"], label_visibility="collapsed")
-        du_jour = [m for m in matchs if m["date"] == j_sel and (not lig_m or m["div"] in lig_m)]
-        avec = [(m, M.meilleur_pari(m, 1.25, C.get("fiabilite"))) for m in du_jour]
-        avec = [(m, mp) for m, mp in avec if mp]
-        st.markdown(LEGENDE, unsafe_allow_html=True)
-        if not avec:
-            st.info("Aucun match ce jour-là pour ces championnats.")
-        elif tri == "Plus sûrs d'abord":
-            st.markdown("".join(ligne_match(m, mp) for m, mp in sorted(avec, key=lambda x: -x[1]["p"])),
-                        unsafe_allow_html=True)
-        else:
-            for div in sorted({m["div"] for m, _ in avec}, key=lambda d: A["top"].index(d)):
-                lot = [(m, mp) for m, mp in avec if m["div"] == div]
-                st.markdown(f"<div class='ligue-tete'>{esc(ligue(div, False))}<span>{len(lot)}</span></div>"
-                            + "".join(ligne_match(m, mp) for m, mp in lot), unsafe_allow_html=True)
-        if avec:
-            with st.expander("Ouvrir la fiche complète d'un match"):
-                choix_f = st.selectbox("Match", range(len(avec)), key="fiche_sel",
-                                       format_func=lambda i: f"{avec[i][0]['dom']} – {avec[i][0]['ext']}")
-                mf = avec[choix_f][0]
-                hist_f = historique_ligue(mf["div"])
-                fiche_match(mf, hist_f, ap.forme(hist_f, mf["dom"]), ap.forme(hist_f, mf["ext"]))
-
-# --- Résultats : ce que j'avais conseillé sur les matchs récents, vérifié
-with t_res:
-    R = recents(top_divs, json.dumps(C["reglages"], sort_keys=True), json.dumps(C.get("fiabilite", {}), sort_keys=True))
-    if not R:
-        st.info("Pas encore de matchs joués à vérifier dans ces championnats.")
-    else:
-        ok = sum(r["ok"] for r in R)
-        forts = [r for r in R if niveau(r["p"]) == "haut"]
-        ok_f = sum(r["ok"] for r in forts)
-        st.markdown(f"""<div class='perf'><div><b>{ok}/{len(R)}</b>conseils gagnants</div>
-<div><b>{ok / len(R):.0%}</b>taux de réussite</div>
-<div><b>{(f"{ok_f / len(forts):.0%}" if forts else "–")}</b>en confiance forte ({len(forts)})</div>
-<div><b>{R[-1]['date']:%d/%m} → {R[0]['date']:%d/%m}</b>période</div></div>""", unsafe_allow_html=True)
-        st.caption("Pour chaque match des 7 derniers jours de données, le pari que j'aurais conseillé, calculé seulement "
-                   "avec les matchs joués avant, puis vérifié sur le vrai score.")
-        filtre = st.segmented_control("Afficher", ["Tous", "Gagnés", "Perdus"], default="Tous",
-                                      label_visibility="collapsed", key="res_filtre") or "Tous"
-        vus = [r for r in R if filtre == "Tous" or (r["ok"] if filtre == "Gagnés" else not r["ok"])]
-        for div in sorted({r["div"] for r in vus}, key=lambda d: A["top"].index(d) if d in A["top"] else 99):
-            lot = [r for r in vus if r["div"] == div]
-            st.markdown(f"<div class='ligue-tete'>{esc(ligue(div, False))}<span>{sum(r['ok'] for r in lot)}/{len(lot)}</span></div>"
-                        + "".join(ligne_match(r, r, (r["bd"], r["be"]), r["ok"]) for r in lot), unsafe_allow_html=True)
+t_combi, t_prono, t_auto, t_mes = st.tabs(
+    ["Combiné sur mesure", "Tableau des pronostics", "Fiabilité (autocritique)", "Mes combinés"])
 
 OPTIONS_PARIS = [M.MEILLEUR] + list(M.MARCHES)
 
@@ -465,34 +336,6 @@ with t_mes:
         except Exception:
             st.error("Fichier de sauvegarde illisible.")
 
-
-# --- Championnats
-with t_ligues:
-    saison = ap.code_saison()
-    cl = classement(saison)
-    if not cl:
-        st.warning("Données indisponibles pour le moment.")
-    else:
-        st.subheader(f"Où marque-t-on le plus ? Saison {saison[:2]}/{saison[2:]}")
-        dfl = pd.DataFrame([{"Championnat": ligue(r["div"]), "Pays": r["nom"].split(" - ")[0],
-                             "Buts/match": round(r["buts_match"], 2), "% +2,5": round(100 * r["over25"]),
-                             "% les deux marquent": round(100 * r["btts"]), "Matchs": r["n"],
-                             "Retenu": r["div"] in A["top"]} for r in cl])
-        bar = alt.Chart(dfl).mark_bar(cornerRadiusEnd=4).encode(
-            y=alt.Y("Championnat:N", sort="-x", title=None),
-            x=alt.X("% +2,5:Q", title="% de matchs avec 3 buts ou plus"),
-            color=alt.condition("datum.Retenu", alt.value("#2EE59D"), alt.value("#5B6E84")),
-            tooltip=["Championnat", "Pays", "Buts/match", "% +2,5", "% les deux marquent", "Matchs"]
-        ).properties(height=26 * len(dfl))
-        st.altair_chart(bar, width="stretch")
-        st.caption("En vert : les championnats utilisés pour les combinés (réglable dans Réglages).")
-        st.dataframe(dfl.drop(columns="Retenu"), hide_index=True, width="stretch")
-        st.subheader("Équipes d'un championnat")
-        div = st.selectbox("Championnat", [r["div"] for r in cl], format_func=lambda d: ap.CHAMPIONNATS[d])
-        eq = equipes(div)
-        if eq:
-            st.dataframe(pd.DataFrame(eq), hide_index=True, width="stretch",
-                         column_config={"% +2,5": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%d%%")})
 
 import theme
 theme.bandeau_18()

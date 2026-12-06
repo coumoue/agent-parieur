@@ -79,6 +79,10 @@ def _css():
 .conf{display:inline-block;border-radius:999px;padding:2px 9px;font-weight:800;font-size:.78rem}
 .conf.haut{background:rgba(46,229,157,.16);color:#2EE59D}.conf.moyen{background:rgba(255,201,77,.16);color:#FFC94D}
 .conf.bas{background:rgba(255,107,107,.16);color:#FF6B6B}
+.fiab{display:inline-block;margin-left:6px;border-radius:999px;padding:2px 8px;font-weight:700;font-size:.74rem;background:rgba(120,170,255,.14);color:#9CC2FF}
+.prem{display:inline-block;background:linear-gradient(90deg,#FFC94D,#FF9F43);color:#0E1621;border-radius:999px;padding:1px 9px;font-size:.7rem;font-weight:800;margin-left:6px;vertical-align:2px}
+.vedette-tip{background:linear-gradient(135deg,#1B2B3F,#163A33);border:1px solid #2E5A4C;border-radius:18px;padding:14px 16px;margin:8px 0}
+.vedette-tip h4{margin:0 0 6px;padding:0;font-size:.95rem;color:#2EE59D;text-transform:uppercase;letter-spacing:.05em}
 .mini-cote{display:inline-block;margin-left:6px;color:var(--or);font-weight:700}
 .res{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-weight:900;font-size:.8rem;margin-left:6px}
 .res.ok{background:#2EE59D;color:#0E1621}.res.ko{background:#FF6B6B;color:#0E1621}

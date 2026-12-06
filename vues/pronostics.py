@@ -1,0 +1,55 @@
+"""Page Pronostics : les matchs à venir par jour, par catégorie de pari et par championnat."""
+import streamlit as st
+
+import composants as K
+from services import ap, ligue
+import theme
+
+K = __import__("importlib").reload(K)
+
+with st.spinner("Analyse des matchs à venir..."):
+    C, A, matchs, _ = K.contexte()
+fiab = K.fiabilites(C)
+s = st.session_state
+fav_l, fav_e = set(s.get("fav_ligues", [])), set(s.get("fav_equipes", []))
+
+st.title("Pronostics")
+if not matchs:
+    st.warning("Aucun match à venir dans le calendrier pour l'instant. Il est mis à jour le mardi et le vendredi.")
+    st.stop()
+
+recherche = st.text_input("Rechercher une équipe ou un championnat", placeholder="Rechercher une équipe ou un championnat",
+                          label_visibility="collapsed")
+jours = sorted({m["date"] for m in matchs})
+j = st.segmented_control("Jour", ["Tous"] + jours, default=jours[0], label_visibility="collapsed",
+                         format_func=lambda d: d if d == "Tous" else ap.jour(d), key="p_jour") or jours[0]
+cat = st.pills("Catégorie", list(K.CATEGORIES), default="Meilleur pari", label_visibility="collapsed",
+               key="p_cat") or "Meilleur pari"
+c1, c2, c3 = st.columns([2, 2, 1.4])
+lig = c1.multiselect("Championnats", sorted({m["div"] for m in matchs}, key=lambda d: A["top"].index(d)),
+                     format_func=ligue, placeholder="Tous les championnats", label_visibility="collapsed")
+tri = c2.selectbox("Tri", ["Par championnat", "Plus sûrs d'abord", "Par heure", "Plus fiables d'abord"],
+                   label_visibility="collapsed")
+pour_vous = c3.toggle("Pour vous", help="Seulement vos championnats et équipes favoris (page Favoris)",
+                      disabled=not (fav_l or fav_e))
+
+q = recherche.strip().lower()
+vue = [m for m in matchs if (j == "Tous" or m["date"] == j) and (not lig or m["div"] in lig)
+       and (not q or q in m["dom"].lower() or q in m["ext"].lower() or q in ap.CHAMPIONNATS[m["div"]].lower())
+       and (not pour_vous or m["div"] in fav_l or m["dom"] in fav_e or m["ext"] in fav_e)]
+paires = [(m, K.pari_categorie(m, cat, C)) for m in vue]
+paires = [(m, mp) for m, mp in paires if mp]
+
+st.markdown(K.LEGENDE, unsafe_allow_html=True)
+st.caption(f"{len(paires)} match(s) · catégorie : {cat}")
+if not paires:
+    st.info("Aucun match pour ces filtres.")
+elif tri == "Par championnat":
+    K.liste_par_ligue(paires, A["top"], fiab)
+else:
+    cle = {"Plus sûrs d'abord": lambda x: -x[1]["p"], "Par heure": lambda x: (x[0]["date"], x[0]["heure"]),
+           "Plus fiables d'abord": lambda x: -(fiab.get(x[1]["code"]) or 0)}[tri]
+    st.markdown("".join(K.ligne_match(m, mp, fiab) for m, mp in sorted(paires, key=cle)), unsafe_allow_html=True)
+st.divider()
+K.selecteur_fiche(paires, fiab, "prono")
+theme.bandeau_18()
