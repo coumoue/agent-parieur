@@ -1,21 +1,25 @@
 # Agent parieur : combinés « Plus de 2,5 buts »
 
-Application web utilisable sur téléphone et PC. Cinq onglets :
-- **Combinés** : 3 stratégies (Sécurité, Équilibré, Valeur), ticket avec cote totale, chance de
-  réussite et gain pour ta mise, bouton « Autre combiné », et une **fiche détaillée** par match
-  (répartition des buts probables, scores probables, 6 derniers matchs, confrontations directes).
-- **Tous les matchs** : tous les matchs analysés, filtres par championnat et par jour, et
-  constructeur de combiné perso (coche les matchs, le ticket se calcule tout seul).
-- **Mes combinés** : combinés enregistrés, résultats vérifiés automatiquement, bilan gagné / perdu,
-  sauvegarde et restauration.
-- **Championnats** : graphique des championnats par % de +2,5 et tableau des équipes.
-- **Autocritique** : à chaque ouverture (et toutes les 3 h), l'appli revérifie toutes ses prédictions
-  de la saison sur les vrais scores, mesure ses erreurs, ajuste ses réglages (poids des bookmakers,
-  poids de la saison passée, réactivité) et corrige chaque championnat où elle surestime ou
-  sous-estime les buts. Elle explique en clair ce qu'elle a appris et montre ses derniers choix vérifiés.
-  Tout est recalculé depuis les données : rien à stocker, rien ne se perd.
+Application web de pronostics utilisable sur téléphone et PC, pour 30 types de paris :
+résultat (1X2), double chance, nombre de buts (plus/moins de 0,5 à 4,5), les deux équipes marquent,
+buts par équipe, handicap ±1,5 et paris combinés (ex. « domicile gagne et plus de 1,5 buts »).
 
-Fichiers : `app.py` (l'appli), `agent_parieur.py` (le moteur), `requirements.txt`, `.streamlit/config.toml` (couleurs).
+Cinq onglets :
+- **Combiné** : tu choisis le type de pari (ou « meilleur pari de chaque match »), le nombre de matchs
+  (1 à 15) et la stratégie (Sécurité, Équilibré, Valeur). Ticket avec cote totale, chance de réussite
+  et gain pour ta mise, fiche détaillée de chaque match avec tous les pronostics.
+- **Pronostics** : pronostic complet de chaque match (1/X/2, +2,5, les deux marquent, score probable,
+  conseil) et constructeur de combiné perso avec le pari de ton choix pour chaque match.
+- **Autocritique** : l'appli revérifie tous ses pronostics de la saison sur les vrais scores, pour
+  chaque type de pari, mesure sa fiabilité, ajuste ses réglages, corrige les buts par championnat,
+  recalibre chaque pari et écarte ses points faibles. Tout est recalculé : rien ne se perd.
+- **Mes combinés** : tes tickets enregistrés, vérifiés automatiquement, avec ton bilan.
+- **Championnats** : où l'on marque le plus, et le tableau des équipes.
+
+Cotes : réelles (moyenne des bookmakers) pour 1X2 et plus/moins de 2,5 buts ; estimées pour les
+autres paris, à vérifier chez ton bookmaker.
+
+Fichiers : `app.py` (l'appli), `marches.py` (moteur multi-paris et autocritique), `agent_parieur.py` (données et modèle), `requirements.txt`, `.streamlit/config.toml` (couleurs).
 
 ## Mettre l'appli en ligne gratuitement (accessible partout)
 Avec Streamlit Community Cloud :

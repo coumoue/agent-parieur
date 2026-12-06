@@ -115,6 +115,15 @@ def flt(x):
         return None
 
 
+def cotes_1x2(r):
+    """Cotes moyennes du marché 1X2 (sinon Bet365)."""
+    out = {}
+    for k, cols in (("cote_h", ("AvgH", "B365H", "PSH")), ("cote_d", ("AvgD", "B365D", "PSD")),
+                    ("cote_a", ("AvgA", "B365A", "PSA"))):
+        out[k] = next((v for v in (flt(r.get(c)) for c in cols) if v), None)
+    return out
+
+
 def charger_resultats(div, saison):
     rows = lire_csv(telecharger(f"{BASE}/mmz4281/{saison}/{div}.csv", f"{div}_{saison}.csv"))
     matchs = []
@@ -126,7 +135,8 @@ def charger_resultats(div, saison):
         matchs.append({"date": d, "dom": r["HomeTeam"], "ext": r["AwayTeam"],
                        "bd": int(hg), "be": int(ag),
                        "cote_over": flt(r.get("Avg>2.5")) or flt(r.get("AvgC>2.5")) or flt(r.get("B365>2.5")),
-                       "cote_under": flt(r.get("Avg<2.5")) or flt(r.get("AvgC<2.5")) or flt(r.get("B365<2.5"))})
+                       "cote_under": flt(r.get("Avg<2.5")) or flt(r.get("AvgC<2.5")) or flt(r.get("B365<2.5")),
+                       **cotes_1x2(r)})
     matchs.sort(key=lambda m: m["date"])
     return matchs
 
@@ -158,7 +168,8 @@ def charger_calendrier():
         out.append({"div": r["Div"], "date": d, "heure": r.get("Time", ""),
                     "dom": r["HomeTeam"], "ext": r["AwayTeam"],
                     "cote_over": flt(r.get("Avg>2.5")) or flt(r.get("B365>2.5")),
-                    "cote_under": flt(r.get("Avg<2.5")) or flt(r.get("B365<2.5"))})
+                    "cote_under": flt(r.get("Avg<2.5")) or flt(r.get("B365<2.5")),
+                    **cotes_1x2(r)})
     return out
 
 
