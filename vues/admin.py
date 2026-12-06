@@ -14,6 +14,8 @@ s = st.session_state
 s.setdefault("codes_crees", [])
 
 st.subheader("Créer un code Premium")
+st.info("Avant de créer un code, vérifie dans ton appli Wave que les 5 000 F sont bien arrivés (nom, numéro, référence "
+        "envoyés par le client sur WhatsApp).")
 with st.form("nouveau_code"):
     a, b = st.columns(2)
     client = a.text_input("Client (nom ou téléphone)", placeholder="ex. Kouassi 07 00 00 00")

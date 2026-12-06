@@ -26,8 +26,11 @@ OFFRES = [
                    "Fiches de match complètes", "Créateur de combinés sur mesure", "Assistant de dialogue",
                    "Suivi de mes combinés"]},
 ]
-# Comment obtenir un code (affiché sur la page Premium)
-MOYENS_PAIEMENT = "Orange Money, MTN MoMo, Moov Money ou Wave"
+# Paiement : Wave uniquement
+MOYENS_PAIEMENT = "Wave"
+WAVE_NUMERO = "0544563341"
+WAVE_LIEN = ""   # lien de paiement Wave Business (si vous en créez un), sinon laisser vide
+INDICATIF = "225"
 
 
 def rempli(valeur):

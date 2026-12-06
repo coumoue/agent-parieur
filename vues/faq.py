@@ -20,7 +20,9 @@ FAQ = [
     ("Pourquoi un combiné de 5 matchs passe-t-il rarement ?", "Les probabilités se multiplient : 5 matchs à 70 % donnent "
      "environ 17 % de chances que tout passe. Le ticket affiche toujours cette chance réelle."),
     ("Quelles sont les heures affichées ?", "Toutes les heures sont en GMT, l'heure d'Abidjan."),
-    ("Comment activer le Premium ?", f"Paie {CFG.PRIX_PREMIUM} et reçois ton code personnel. Entre-le dans « Mon accès » : "
+    ("Comment payer ?", f"Uniquement par Wave : {CFG.PRIX_PREMIUM} au {CFG.WAVE_NUMERO}. Envoie ensuite ta preuve de "
+     "paiement depuis la page Premium."),
+    ("Comment activer le Premium ?", f"Après vérification de ton paiement Wave, tu reçois ton code personnel. Entre-le dans « Mon accès » : "
      "le Premium est actif pendant 30 jours."),
     ("Que se passe-t-il après 30 jours ?", "Ton accès repasse automatiquement en mode gratuit. Pour continuer en Premium, "
      "demande un nouveau code. Il n'y a aucun prélèvement automatique."),
