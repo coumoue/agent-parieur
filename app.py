@@ -9,8 +9,13 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+import importlib
+
 import agent_parieur as ap
 
+# Recharge le moteur à chaque exécution : après une mise à jour du code sur le serveur,
+# l'ancienne version resterait sinon en mémoire.
+ap = importlib.reload(ap)
 ap.CACHE_HEURES = 3
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
 FICHIER_HISTO = os.path.join(DOSSIER, "donnees", "historique.json")
