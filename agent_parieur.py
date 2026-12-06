@@ -619,6 +619,20 @@ def resultat_match(div, d, dom, ext):
     return None
 
 
+def coup_envoi_local(d, heure, fuseau="Africa/Abidjan"):
+    """Date et heure du coup d'envoi en heure locale (Abidjan = GMT), sans fuseau attaché."""
+    try:
+        h, m = (int(x) for x in heure.split(":")[:2])
+    except (ValueError, AttributeError):
+        h, m = 12, 0
+    try:
+        from zoneinfo import ZoneInfo
+        dt = datetime(d.year, d.month, d.day, h, m, tzinfo=ZoneInfo("Europe/London"))
+        return dt.astimezone(ZoneInfo(fuseau)).replace(tzinfo=None)
+    except Exception:
+        return datetime(d.year, d.month, d.day, h, m)
+
+
 def heure_locale(d, heure, fuseau="Africa/Abidjan"):
     """Convertit l'heure de Londres en heure locale (Abidjan = GMT)."""
     try:

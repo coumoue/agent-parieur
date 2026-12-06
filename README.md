@@ -6,7 +6,8 @@ buts par équipe, handicap ±1,5 et paris combinés (ex. « domicile gagne et pl
 
 Cinq onglets :
 - **Combiné** : tu choisis le type de pari (ou « meilleur pari de chaque match »), le nombre de matchs
-  (1 à 15) et la stratégie (Sécurité, Équilibré, Valeur). Ticket avec cote totale, chance de réussite
+  (1 à 15), la stratégie (Sécurité, Équilibré, Valeur) et, en haut de page, la période des matchs
+  (date et heure de coup d'envoi, en GMT). Ticket avec cote totale, chance de réussite
   et gain pour ta mise, fiche détaillée de chaque match avec tous les pronostics.
 - **Pronostics** : pronostic complet de chaque match (1/X/2, +2,5, les deux marquent, score probable,
   conseil) et constructeur de combiné perso avec le pari de ton choix pour chaque match.

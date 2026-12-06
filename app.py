@@ -4,7 +4,7 @@ import importlib
 import json
 import os
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 
 import altair as alt
 import pandas as pd
@@ -259,22 +259,40 @@ Mise seulement ce que tu peux te permettre de perdre.</div></div>""", unsafe_all
 
 with st.expander("Réglages"):
     c1, c2 = st.columns(2)
-    jours = c1.slider("Horizon (jours)", 1, 7, 3)
     top = c2.slider("Championnats retenus (les plus prolifiques)", 3, 22, 12)
     p_min = c1.slider("Proba minimale par match", 0.50, 0.90, 0.60, 0.01, format="%.2f")
     cote_min = c2.slider("Cote minimale par match", 1.05, 2.50, 1.20, 0.05, format="%.2f")
     mise = c1.number_input("Mise par combiné (F CFA)", 100, 1_000_000, 1000, 100)
     max_ligue = c2.slider("Matchs max d'un même championnat", 1, 5, 2)
 
+# Période des matchs : date et heure de début (heure GMT d'Abidjan)
+maintenant = datetime.utcnow().replace(second=0, microsecond=0)
+with st.expander("Période des matchs (date et heure de coup d'envoi)", expanded=False):
+    d1, h1 = st.columns(2)
+    deb_date = d1.date_input("À partir du", maintenant.date(), min_value=maintenant.date(),
+                             max_value=maintenant.date() + timedelta(days=10), format="DD/MM/YYYY")
+    deb_heure = h1.time_input("à partir de", time(0, 0) if deb_date > maintenant.date() else maintenant.time(),
+                              step=900, key=f"deb_h_{deb_date}")
+    d2, h2 = st.columns(2)
+    fin_date = d2.date_input("Jusqu'au", max(deb_date, maintenant.date() + timedelta(days=3)),
+                             min_value=deb_date, max_value=maintenant.date() + timedelta(days=10), format="DD/MM/YYYY")
+    fin_heure = h2.time_input("jusqu'à", time(23, 59), step=900)
+    st.caption("Heures GMT (heure d'Abidjan). Seuls les matchs qui commencent dans cette période sont pris en compte.")
+debut_periode = datetime.combine(deb_date, deb_heure)
+fin_periode = datetime.combine(fin_date, fin_heure)
+if fin_periode <= debut_periode:
+    st.error("La fin de la période doit être après le début.")
+jours = max(1, (fin_date - maintenant.date()).days + 1)
+
 with st.spinner("Vérification de mes pronostics passés et analyse des matchs à venir..."):
     top_divs = tuple(r["div"] for r in classement(ap.code_saison())[:top])
     C = critique(top_divs)
     A = analyse(top, jours, json.dumps(C["reglages"], sort_keys=True))
-matchs = A["matchs"]
+matchs = [m for m in A["matchs"] if debut_periode <= ap.coup_envoi_local(m["date"], m["heure"]) <= fin_periode]
 st.markdown(f"""<div class="hero"><h1>Agent parieur</h1>
 <p>Pronostics sur {len(M.MARCHES)} types de paris et combinés sur mesure, qui s'améliorent en vérifiant leurs erreurs.</p>
 <div class="kpis"><div><b>{len(matchs)}</b>matchs analysés</div><div><b>{len(A['top'])}</b>championnats</div>
-<div><b>{C['n']}</b>matchs revérifiés</div><div><b>{A['debut']:%d/%m} → {A['fin']:%d/%m}</b>période</div></div></div>""",
+<div><b>{C['n']}</b>matchs revérifiés</div><div><b>{debut_periode:%d/%m %H:%M} → {fin_periode:%d/%m %H:%M}</b>période (GMT)</div></div></div>""",
             unsafe_allow_html=True)
 
 t_combi, t_prono, t_auto, t_mes, t_ligues = st.tabs(
@@ -291,9 +309,9 @@ def lib_option(code):
 
 # --- Combiné sur mesure
 with t_combi:
-    if not A["nb_calendrier"]:
-        st.warning(f"Aucun match à venir d'ici {jours} jours dans ces championnats. Le calendrier est mis à "
-                   "jour le mardi et le vendredi : allonge l'horizon dans Réglages.")
+    if not matchs:
+        st.warning("Aucun match ne commence dans cette période dans ces championnats. Le calendrier des matchs est "
+                   "mis à jour le mardi et le vendredi : élargis la période (date et heure) en haut de la page.")
     else:
         k1, k2 = st.columns([3, 1])
         marche = k1.selectbox("Type de pari", OPTIONS_PARIS, index=OPTIONS_PARIS.index("O25"), format_func=lib_option)
@@ -319,7 +337,7 @@ with t_combi:
         st.session_state[f"dernier_{cle_ex}"] = [(c["match"]["dom"], c["match"]["ext"]) for c in choix]
         if not choix:
             st.warning("Aucun match ne passe les filtres pour ce pari. Baisse la proba minimale ou la cote minimale, "
-                       "ou allonge l'horizon dans Réglages.")
+                       "ou élargis la période des matchs.")
         else:
             if len(choix) < taille:
                 st.info(f"Seulement {len(choix)} match(s) passent les filtres pour ce pari.")
