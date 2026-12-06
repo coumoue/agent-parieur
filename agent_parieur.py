@@ -131,6 +131,23 @@ def charger_resultats(div, saison):
     return matchs
 
 
+def maintenant_uk():
+    """Les heures de football-data.co.uk sont à l'heure de Londres."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Europe/London")).replace(tzinfo=None)
+    except Exception:
+        return datetime.utcnow()
+
+
+def deja_commence(f):
+    try:
+        h, m = (int(x) for x in f["heure"].split(":")[:2])
+    except (ValueError, AttributeError):
+        return False
+    return datetime(f["date"].year, f["date"].month, f["date"].day, h, m) <= maintenant_uk()
+
+
 def charger_calendrier():
     rows = lire_csv(telecharger(f"{BASE}/fixtures.csv", "fixtures.csv"))
     out = []
@@ -261,7 +278,8 @@ def proposer_combine(top_n=10, jours=3, taille=5, p_min=0.60, cote_min=1.30, exc
     top = [r["div"] for r in classement[:top_n]]
     aujourd_hui = date.today()
     fin = aujourd_hui + timedelta(days=jours)
-    cal = [f for f in charger_calendrier() if f["div"] in top and aujourd_hui <= f["date"] <= fin]
+    cal = [f for f in charger_calendrier() if f["div"] in top and aujourd_hui <= f["date"] <= fin
+           and not deja_commence(f)]
 
     modeles, candidats = {}, []
     for f in cal:
