@@ -17,24 +17,46 @@ for o in CFG.OFFRES:
              + "".join(f"<li>{esc(a)}</li>" for a in o["avantages"]) + "</ul></div>")
 st.markdown(html + "</div>", unsafe_allow_html=True)
 
-num = CFG.WAVE_NUMERO
-num_aff = " ".join(num[i:i + 2] for i in range(0, len(num), 2))
-wa = CFG.WHATSAPP if CFG.rempli(CFG.WHATSAPP) else num
+def secret(nom):
+    try:
+        return str(st.secrets.get(nom, "") or "")
+    except Exception:
+        return ""
+
+
+LIEN = secret("WAVE_LIEN")
+wa = secret("WHATSAPP_ADMIN") or (CFG.WHATSAPP if CFG.rempli(CFG.WHATSAPP) else CFG.WAVE_NUMERO)
 wa_int = CFG.INDICATIF + "".join(c for c in wa if c.isdigit())[-10:]
+
+
+def lien_whatsapp(message):
+    return f"https://wa.me/{wa_int}?text={quote(message)}"
+
 
 st.subheader("Payer avec Wave")
 st.markdown(f"""<div class='vedette-tip' style='border-color:#1DC8F2'>
 <h4 style='color:#1DC8F2'>Paiement uniquement par Wave</h4>
 <div style='font-size:.9rem;color:#B8C7D6'>Montant : <b style='color:#fff;font-size:1.3rem'>{CFG.PRIX_PREMIUM}</b> pour 30 jours de Premium</div>
-<div style='font-size:.9rem;color:#B8C7D6;margin-top:6px'>Numéro Wave : <b style='color:#fff;font-size:1.3rem;letter-spacing:.04em'>{num_aff}</b></div>
 </div>""", unsafe_allow_html=True)
 
-st.markdown("**1. Envoie le paiement**")
-if CFG.WAVE_LIEN:
-    st.link_button(f"Payer {CFG.PRIX_PREMIUM} avec Wave", CFG.WAVE_LIEN, type="primary", width="stretch")
+st.markdown("**1. Paie avec Wave**")
+if LIEN:
+    st.link_button(f"Payer {CFG.PRIX_PREMIUM} avec Wave", LIEN, type="primary", width="stretch")
+    try:
+        import io
+        import segno
+        tampon = io.BytesIO()
+        segno.make(LIEN, error="m").save(tampon, kind="png", scale=8, border=2, dark="#0E1621", light="#FFFFFF")
+        g, c, d = st.columns([1, 1.2, 1])
+        c.image(tampon.getvalue(), caption="Sur ordinateur : scanne ce code avec l'appli Wave", width="stretch")
+    except Exception:
+        pass
+    st.caption(f"Sur téléphone, le bouton ouvre directement Wave. Paie {CFG.PRIX_PREMIUM}.")
 else:
-    st.write(f"Ouvre ton appli Wave, choisis « Envoyer », entre le numéro ci-dessous et le montant de {CFG.PRIX_PREMIUM}.")
-    st.code(num, language=None)
+    st.write("Clique sur le bouton : tu reçois sur WhatsApp les instructions de paiement Wave.")
+    st.link_button("Recevoir les instructions de paiement", lien_whatsapp(
+        f"Bonjour, je veux m'abonner au Premium {CFG.NOM_APP} ({CFG.PRIX_PREMIUM}). Comment payer par Wave ?"),
+        type="primary", width="stretch")
 
 st.markdown("**2. Envoie ta preuve de paiement**")
 with st.form("preuve"):
@@ -49,7 +71,7 @@ if envoye:
     else:
         msg = (f"Bonjour, j'ai payé {CFG.PRIX_PREMIUM} par Wave pour le Premium {CFG.NOM_APP}.\n"
                f"Nom : {nom.strip()}\nNuméro Wave : {tel.strip()}" + (f"\nRéférence : {ref.strip()}" if ref.strip() else ""))
-        st.link_button("Envoyer sur WhatsApp", f"https://wa.me/{wa_int}?text={quote(msg)}", type="primary", width="stretch")
+        st.link_button("Envoyer sur WhatsApp", lien_whatsapp(msg), type="primary", width="stretch")
         st.caption("Joins la capture d'écran du reçu Wave dans la conversation WhatsApp.")
 
 st.markdown("**3. Active ton Premium**")

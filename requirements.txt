@@ -3,3 +3,4 @@ altair
 pandas
 tzdata
 anthropic>=2.0
+segno

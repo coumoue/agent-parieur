@@ -28,8 +28,10 @@ OFFRES = [
 ]
 # Paiement : Wave uniquement
 MOYENS_PAIEMENT = "Wave"
-WAVE_NUMERO = "0544563341"
-WAVE_LIEN = ""   # lien de paiement Wave Business (si vous en créez un), sinon laisser vide
+# Le numéro et le lien de paiement ne s'affichent jamais : ils se règlent dans les secrets Streamlit
+#   WAVE_LIEN = "https://pay.wave.com/m/..."   (lien de paiement Wave Business)
+#   WHATSAPP_ADMIN = "07xxxxxxxx"              (numéro qui reçoit les preuves de paiement)
+WAVE_NUMERO = "0544563341"   # secours si WHATSAPP_ADMIN n'est pas dans les secrets (jamais affiché)
 INDICATIF = "225"
 
 
