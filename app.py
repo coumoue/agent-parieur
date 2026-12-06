@@ -19,6 +19,8 @@ theme.appliquer()
 theme.css_pages()
 
 acces.initialiser()
+if st.session_state.get("message_acces"):
+    st.warning(st.session_state.pop("message_acces"))
 
 # Contrôle d'âge : obligatoire pour un service lié aux paris
 if not st.session_state.get("majeur"):
