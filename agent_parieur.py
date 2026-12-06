@@ -271,8 +271,15 @@ def cmd_championnats(args):
     return actu
 
 
-def proposer_combine(top_n=10, jours=3, taille=5, p_min=0.60, cote_min=1.30, exclure=()):
-    """Renvoie un dict : ligues retenues, candidats, combiné choisi, remplaçants."""
+STRATEGIES = {
+    "securite": "Sécurité : les matchs les plus probables",
+    "equilibre": "Équilibré : bonne proba avec de meilleures cotes",
+    "valeur": "Valeur : là où notre proba dépasse le plus celle des bookmakers",
+}
+
+
+def analyser_matchs(top_n=10, jours=3):
+    """Analyse tous les matchs à venir des championnats les plus prolifiques."""
     saison, saison_prec = code_saison(), code_saison(decalage=1)
     classement = stats_championnats(saison)
     top = [r["div"] for r in classement[:top_n]]
@@ -280,42 +287,148 @@ def proposer_combine(top_n=10, jours=3, taille=5, p_min=0.60, cote_min=1.30, exc
     fin = aujourd_hui + timedelta(days=jours)
     cal = [f for f in charger_calendrier() if f["div"] in top and aujourd_hui <= f["date"] <= fin
            and not deja_commence(f)]
-
     modeles, candidats = {}, []
     for f in cal:
         if f["div"] not in modeles:
             modeles[f["div"]] = ModeleLigue(charger_resultats(f["div"], saison),
                                             charger_resultats(f["div"], saison_prec))
         mod = modeles[f["div"]]
-        p_mod = mod.proba(f["dom"], f["ext"])
-        if p_mod is None:
+        lam = mod.lambdas(f["dom"], f["ext"])
+        if lam is None:
             continue
+        p_mod = proba_over25(*lam)
         p_mar = proba_marche(f["cote_over"], f["cote_under"])
         p = proba_finale(p_mod, p_mar)
         candidats.append({**f, "p_modele": p_mod, "p_marche": p_mar, "p": p,
-                          "buts_attendus": sum(mod.lambdas(f["dom"], f["ext"])),
+                          "lam_dom": lam[0], "lam_ext": lam[1], "buts_attendus": sum(lam),
+                          "valeur": p * f["cote_over"] - 1 if f["cote_over"] else None,
                           "over_dom": mod.taux_over_equipe(f["dom"]),
                           "over_ext": mod.taux_over_equipe(f["ext"])})
+    candidats.sort(key=lambda c: (c["date"], c["heure"]))
+    return {"top": top, "classement": classement, "debut": aujourd_hui, "fin": fin,
+            "nb_calendrier": len(cal), "candidats": candidats}
 
-    # cote disponible et pas trop basse, proba suffisante
+
+def selectionner(candidats, taille=5, strategie="securite", p_min=0.60, cote_min=1.30,
+                 exclure=(), max_par_ligue=2):
     exclure = set(exclure)
+    if strategie == "equilibre":
+        cote_min = max(cote_min, 1.45)
+        p_min = max(p_min - 0.03, 0.5)
+    elif strategie == "valeur":
+        p_min = max(p_min - 0.05, 0.5)
     eligibles = [c for c in candidats if c["cote_over"] and c["cote_over"] >= cote_min
                  and c["p"] >= p_min and (c["dom"], c["ext"]) not in exclure]
-    eligibles.sort(key=lambda c: c["p"], reverse=True)
-    # une seule fois chaque équipe, au plus 2 matchs du même championnat
+    cle = {"securite": lambda c: c["p"],
+           "equilibre": lambda c: c["p"] * min(c["cote_over"], 2.2),
+           "valeur": lambda c: c["valeur"]}[strategie]
+    eligibles.sort(key=cle, reverse=True)
     choix, equipes, par_ligue = [], set(), defaultdict(int)
     for c in eligibles:
-        if c["dom"] in equipes or c["ext"] in equipes or par_ligue[c["div"]] >= 2:
+        if c["dom"] in equipes or c["ext"] in equipes or par_ligue[c["div"]] >= max_par_ligue:
             continue
         choix.append(c); equipes |= {c["dom"], c["ext"]}; par_ligue[c["div"]] += 1
         if len(choix) == taille:
             break
-    cote_tot = math.prod(c["cote_over"] for c in choix) if choix else None
-    p_tot = math.prod(c["p"] for c in choix) if choix else None
-    return {"top": top, "classement": classement, "debut": aujourd_hui, "fin": fin,
-            "nb_calendrier": len(cal), "candidats": candidats, "choix": choix,
-            "remplacants": [c for c in eligibles if c not in choix][:5],
-            "cote_totale": cote_tot, "proba_totale": p_tot}
+    return {"choix": choix, "remplacants": [c for c in eligibles if c not in choix][:5],
+            **totaux(choix)}
+
+
+def totaux(choix):
+    if not choix:
+        return {"cote_totale": None, "proba_totale": None}
+    return {"cote_totale": math.prod(c["cote_over"] for c in choix),
+            "proba_totale": math.prod(c["p"] for c in choix)}
+
+
+def proposer_combine(top_n=10, jours=3, taille=5, p_min=0.60, cote_min=1.30, exclure=(),
+                     strategie="securite"):
+    r = analyser_matchs(top_n, jours)
+    r.update(selectionner(r["candidats"], taille, strategie, p_min, cote_min, exclure))
+    return r
+
+
+# ----------------------------------------------------------------------------- fiches de match
+
+def poisson(k, lam):
+    return math.exp(-lam) * lam ** k / math.factorial(k)
+
+
+def distribution_buts(lam_dom, lam_ext, kmax=7):
+    """Probabilité de chaque total de buts (le dernier = kmax ou plus) et scores les plus probables."""
+    tot = [poisson(k, lam_dom + lam_ext) for k in range(kmax)]
+    tot.append(max(0.0, 1 - sum(tot)))
+    scores = sorted(((poisson(i, lam_dom) * poisson(j, lam_ext), f"{i}-{j}")
+                     for i in range(7) for j in range(7)), reverse=True)[:5]
+    return tot, scores
+
+
+def matchs_ligue(div):
+    """Matchs joués sur 3 saisons (pour la forme et les confrontations)."""
+    out = []
+    for d in (2, 1, 0):
+        out += charger_resultats(div, code_saison(decalage=d))
+    return out
+
+
+def forme(matchs, equipe, n=6):
+    joues = [m for m in matchs if equipe in (m["dom"], m["ext"])][-n:]
+    res = []
+    for m in reversed(joues):
+        dom = m["dom"] == equipe
+        pour, contre = (m["bd"], m["be"]) if dom else (m["be"], m["bd"])
+        res.append({"date": m["date"], "lieu": "Dom." if dom else "Ext.",
+                    "adversaire": m["ext"] if dom else m["dom"], "score": f"{pour}-{contre}",
+                    "total": m["bd"] + m["be"],
+                    "resultat": "V" if pour > contre else ("N" if pour == contre else "D")})
+    return res
+
+
+def confrontations(matchs, a, b, n=6):
+    h = [m for m in matchs if {m["dom"], m["ext"]} == {a, b}][-n:]
+    return [{"date": m["date"], "match": f"{m['dom']} {m['bd']}-{m['be']} {m['ext']}",
+             "total": m["bd"] + m["be"]} for m in reversed(h)]
+
+
+def stats_equipes(div):
+    """Tableau par équipe pour la saison en cours."""
+    matchs = charger_resultats(div, code_saison())
+    s = defaultdict(lambda: {"mj": 0, "bp": 0, "bc": 0, "over": 0, "over_dom": [0, 0], "over_ext": [0, 0]})
+    for m in matchs:
+        ov = m["bd"] + m["be"] >= 3
+        for eq, dom, bp, bc in ((m["dom"], True, m["bd"], m["be"]), (m["ext"], False, m["be"], m["bd"])):
+            t = s[eq]
+            t["mj"] += 1; t["bp"] += bp; t["bc"] += bc; t["over"] += ov
+            k = "over_dom" if dom else "over_ext"
+            t[k][0] += ov; t[k][1] += 1
+    lignes = []
+    for eq, t in s.items():
+        lignes.append({"Équipe": eq, "MJ": t["mj"], "Buts pour": t["bp"], "Buts contre": t["bc"],
+                       "Buts/match": round((t["bp"] + t["bc"]) / t["mj"], 2),
+                       "% +2,5": round(100 * t["over"] / t["mj"]),
+                       "% +2,5 dom.": round(100 * t["over_dom"][0] / t["over_dom"][1]) if t["over_dom"][1] else None,
+                       "% +2,5 ext.": round(100 * t["over_ext"][0] / t["over_ext"][1]) if t["over_ext"][1] else None})
+    lignes.sort(key=lambda l: l["% +2,5"], reverse=True)
+    return lignes
+
+
+def resultat_match(div, d, dom, ext):
+    """Score final si le match est joué et publié, sinon None."""
+    for m in charger_resultats(div, code_saison(d)):
+        if m["dom"] == dom and m["ext"] == ext and abs((m["date"] - d).days) <= 1:
+            return m["bd"], m["be"]
+    return None
+
+
+def heure_locale(d, heure, fuseau="Africa/Abidjan"):
+    """Convertit l'heure de Londres en heure locale (Abidjan = GMT)."""
+    try:
+        from zoneinfo import ZoneInfo
+        h, m = (int(x) for x in heure.split(":")[:2])
+        dt = datetime(d.year, d.month, d.day, h, m, tzinfo=ZoneInfo("Europe/London"))
+        return dt.astimezone(ZoneInfo(fuseau)).strftime("%H:%M")
+    except Exception:
+        return heure
 
 
 def cmd_combine(args):

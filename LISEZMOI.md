@@ -1,12 +1,17 @@
 # Agent parieur : combinés « Plus de 2,5 buts »
 
-Application web utilisable sur téléphone et PC. Trois onglets :
-- **Combiné** : bouton « Proposer un combiné » (5 matchs par défaut) et « Autre combiné »
-  pour en obtenir un nouveau sans les matchs déjà proposés.
-- **Championnats** : classement des 22 championnats par buts/match, % de +2,5 et % « les deux marquent ».
-- **Fiabilité** : rejoue la saison passée pour voir ce que la méthode aurait vraiment donné.
+Application web utilisable sur téléphone et PC. Cinq onglets :
+- **Combinés** : 3 stratégies (Sécurité, Équilibré, Valeur), ticket avec cote totale, chance de
+  réussite et gain pour ta mise, bouton « Autre combiné », et une **fiche détaillée** par match
+  (répartition des buts probables, scores probables, 6 derniers matchs, confrontations directes).
+- **Tous les matchs** : tous les matchs analysés, filtres par championnat et par jour, et
+  constructeur de combiné perso (coche les matchs, le ticket se calcule tout seul).
+- **Mes combinés** : combinés enregistrés, résultats vérifiés automatiquement, bilan gagné / perdu,
+  sauvegarde et restauration.
+- **Championnats** : graphique des championnats par % de +2,5 et tableau des équipes.
+- **Fiabilité** : rejoue la saison passée et montre si les probabilités annoncées tombent juste.
 
-Fichiers : `app.py` (l'appli), `agent_parieur.py` (le moteur), `requirements.txt`.
+Fichiers : `app.py` (l'appli), `agent_parieur.py` (le moteur), `requirements.txt`, `.streamlit/config.toml` (couleurs).
 
 ## Mettre l'appli en ligne gratuitement (accessible partout)
 Avec Streamlit Community Cloud :
