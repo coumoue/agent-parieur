@@ -161,7 +161,7 @@ def analyser(top_n=10, jours=3, reglages=None):
     reg = {**REGLAGES_DEFAUT, **(reglages or {})}
     saison, saison_prec = ap.code_saison(), ap.code_saison(decalage=1)
     classement = ap.stats_championnats(saison)
-    top = [r["div"] for r in classement[:top_n]]
+    top = ap.divs_suivis(classement, top_n)
     debut = date.today()
     fin = debut + timedelta(days=jours)
     cal = [f for f in ap.charger_calendrier() if f["div"] in top and debut <= f["date"] <= fin

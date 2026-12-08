@@ -34,7 +34,7 @@ CATEGORIES = {
 
 def contexte(top=12, jours=10):
     """Autocritique + analyse des matchs à venir (en cache), matchs pas encore commencés."""
-    top_divs = tuple(r["div"] for r in classement(ap.code_saison())[:top])
+    top_divs = tuple(ap.divs_suivis(classement(ap.code_saison()), top))
     C = critique(top_divs)
     A = analyse(top, jours, json.dumps(C["reglages"], sort_keys=True))
     matchs = [m for m in A["matchs"] if not ap.deja_commence(m)]

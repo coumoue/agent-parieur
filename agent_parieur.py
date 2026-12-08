@@ -8,7 +8,8 @@ Usage :
     python agent_parieur.py combine --jours 3 --taille 5 --top 10
     python agent_parieur.py backtest              # vérifie la fiabilité du modèle sur la saison passée
 
-Données : football-data.co.uk (gratuit, résultats + cotes, mis à jour 2 fois par semaine).
+Données : football-data.co.uk (gratuit, résultats + cotes, mis à jour 2 fois par semaine) pour les
+championnats ; ESPN (gratuit, sans clé) pour la Ligue des champions et l'Europa League.
 Aucune dépendance : Python 3.9+ standard suffit.
 
 AVERTISSEMENT : outil d'analyse uniquement. Aucune garantie de gain.
@@ -43,6 +44,15 @@ CHAMPIONNATS = {
     "P1": "Portugal - Liga", "T1": "Turquie - Süper Lig", "G1": "Grèce - Super League",
 }
 
+# Coupes d'Europe : absentes de football-data.co.uk, elles viennent de l'API publique d'ESPN.
+# code -> (nom affiché, identifiant ESPN)
+COUPES = {
+    "CL": ("Europe - Ligue des champions", "uefa.champions"),
+    "EL": ("Europe - Europa League", "uefa.europa"),
+}
+CHAMPIONNATS.update({code: nom for code, (nom, _) in COUPES.items()})
+ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+
 
 # ----------------------------------------------------------------------------- données
 
@@ -54,10 +64,11 @@ def code_saison(d=None, decalage=0):
     return f"{debut % 100:02d}{(debut + 1) % 100:02d}"
 
 
-def telecharger(url, nom_cache):
+def telecharger(url, nom_cache, heures=None):
     os.makedirs(CACHE_DIR, exist_ok=True)
     chemin = os.path.join(CACHE_DIR, nom_cache)
-    if os.path.exists(chemin) and time.time() - os.path.getmtime(chemin) < CACHE_HEURES * 3600:
+    heures = CACHE_HEURES if heures is None else heures
+    if os.path.exists(chemin) and time.time() - os.path.getmtime(chemin) < heures * 3600:
         with open(chemin, "rb") as f:
             return f.read()
     try:
@@ -125,6 +136,8 @@ def cotes_1x2(r):
 
 
 def charger_resultats(div, saison):
+    if div in COUPES:
+        return charger_resultats_coupe(div, saison)
     rows = lire_csv(telecharger(f"{BASE}/mmz4281/{saison}/{div}.csv", f"{div}_{saison}.csv"))
     matchs = []
     for r in rows:
@@ -170,6 +183,124 @@ def charger_calendrier():
                     "cote_over": flt(r.get("Avg>2.5")) or flt(r.get("B365>2.5")),
                     "cote_under": flt(r.get("Avg<2.5")) or flt(r.get("B365<2.5")),
                     **cotes_1x2(r)})
+    for div in COUPES:
+        out += calendrier_coupe(div)
+    return out
+
+
+def divs_suivis(classement, n):
+    """Les n championnats qui marquent le plus, plus les coupes d'Europe (toujours suivies)."""
+    divs = [r["div"] for r in classement[:n]]
+    return divs + [r["div"] for r in classement[n:] if r["div"] in COUPES]
+
+
+# ----------------------------------------------------------------------------- coupes d'Europe (ESPN)
+
+def _cote_decimale(x):
+    """Cote américaine (+150, -120) -> cote décimale (2.50, 1.83). Une cote déjà décimale est gardée."""
+    t = str(x).strip() if x is not None else ""
+    v = flt(t.replace("+", ""))
+    if v is None:
+        return None
+    if t.startswith(("+", "-")) or abs(v) >= 100:
+        if abs(v) < 100:
+            return None
+        return round(1 + v / 100, 3) if v > 0 else round(1 + 100 / -v, 3)
+    return v if 1.01 <= v < 100 else None
+
+
+def _cotes_espn(comp):
+    """Cotes 1X2 et +/- 2,5 buts quand ESPN les publie (formats ancien et nouveau)."""
+    out = {"cote_h": None, "cote_d": None, "cote_a": None, "cote_over": None, "cote_under": None}
+    for o in comp.get("odds") or []:
+        try:
+            ml = o.get("moneyline") or {}
+            for k, cote in (("cote_h", (ml.get("home") or {}) or o.get("homeTeamOdds") or {}),
+                            ("cote_d", (ml.get("draw") or {}) or o.get("drawOdds") or {}),
+                            ("cote_a", (ml.get("away") or {}) or o.get("awayTeamOdds") or {})):
+                val = ((cote.get("close") or {}).get("odds") or (cote.get("open") or {}).get("odds")
+                       or cote.get("moneyLine"))
+                out[k] = out[k] or _cote_decimale(val)
+            tot = o.get("total") or {}
+            ov, un = tot.get("over") or {}, tot.get("under") or {}
+            ligne = str((ov.get("close") or {}).get("line") or "").lstrip("ou") or o.get("overUnder")
+            if flt(ligne) == 2.5:
+                out["cote_over"] = out["cote_over"] or _cote_decimale(
+                    (ov.get("close") or {}).get("odds") or o.get("overOdds"))
+                out["cote_under"] = out["cote_under"] or _cote_decimale(
+                    (un.get("close") or {}).get("odds") or o.get("underOdds"))
+        except AttributeError:
+            continue
+    if not (out["cote_h"] and out["cote_d"] and out["cote_a"]):
+        out.update(cote_h=None, cote_d=None, cote_a=None)
+    if not (out["cote_over"] and out["cote_under"]):
+        out.update(cote_over=None, cote_under=None)
+    return out
+
+
+def _matchs_espn(div, debut, fin, heures=None):
+    """Matchs d'une coupe entre deux dates (incluses), tels que publiés par ESPN."""
+    import json
+    url = f"{ESPN}/{COUPES[div][1]}/scoreboard?dates={debut:%Y%m%d}-{fin:%Y%m%d}&limit=1000"
+    data = telecharger(url, f"{div}_{debut:%Y%m%d}_{fin:%Y%m%d}.json", heures)
+    try:
+        events = json.loads(data.decode("utf-8")).get("events", []) if data else []
+    except (ValueError, UnicodeDecodeError):
+        return []
+    out = []
+    for ev in events:
+        try:
+            comp = ev["competitions"][0]
+            equipes = {c["homeAway"]: c for c in comp["competitors"]}
+            dom, ext = equipes["home"], equipes["away"]
+            utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M")
+        except (KeyError, IndexError, ValueError, TypeError):
+            continue
+        try:
+            from zoneinfo import ZoneInfo  # heures à Londres, comme football-data.co.uk
+            lond = utc.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Europe/London")).replace(tzinfo=None)
+        except Exception:
+            lond = utc
+        statut = (comp.get("status") or ev.get("status") or {}).get("type") or {}
+        out.append({"div": div, "date": lond.date(), "heure": f"{lond:%H:%M}",
+                    "dom": dom["team"].get("displayName") or dom["team"].get("name"),
+                    "ext": ext["team"].get("displayName") or ext["team"].get("name"),
+                    "etat": statut.get("state"), "fini": bool(statut.get("completed")),
+                    "bd": flt(dom.get("score")), "be": flt(ext.get("score")),
+                    **_cotes_espn(comp)})
+    return out
+
+
+def charger_resultats_coupe(div, saison):
+    """Résultats d'une saison de coupe (juillet à juin), mois par mois.
+    Les mois terminés sont gardés en cache une semaine : ils ne changent plus."""
+    an = 2000 + int(saison[:2])
+    auj = date.today()
+    matchs = []
+    for k in range(12):
+        a, mo = an + (6 + k) // 12, (6 + k) % 12 + 1
+        debut = date(a, mo, 1)
+        if debut > auj:
+            break
+        fin = (date(a + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1))
+        heures = 7 * 24 if fin < auj - timedelta(days=3) else None
+        for m in _matchs_espn(div, debut, fin, heures):
+            if m["fini"] and m["etat"] == "post" and m["bd"] is not None and m["be"] is not None:
+                matchs.append({"date": m["date"], "dom": m["dom"], "ext": m["ext"],
+                               "bd": int(m["bd"]), "be": int(m["be"]),
+                               **{k: m[k] for k in ("cote_over", "cote_under", "cote_h", "cote_d", "cote_a")}})
+    matchs.sort(key=lambda m: m["date"])
+    return matchs
+
+
+def calendrier_coupe(div, jours=14):
+    """Matchs de coupe à venir sur les prochains jours."""
+    auj = date.today()
+    out = []
+    for m in _matchs_espn(div, auj - timedelta(days=1), auj + timedelta(days=jours)):
+        if m["etat"] == "pre":
+            out.append({k: m[k] for k in ("div", "date", "heure", "dom", "ext", "cote_over", "cote_under",
+                                          "cote_h", "cote_d", "cote_a")})
     return out
 
 
@@ -307,7 +438,7 @@ def analyser_matchs(top_n=10, jours=3, params=None, corrections=None):
     corrections = corrections or {}
     saison, saison_prec = code_saison(), code_saison(decalage=1)
     classement = stats_championnats(saison)
-    top = [r["div"] for r in classement[:top_n]]
+    top = divs_suivis(classement, top_n)
     aujourd_hui = date.today()
     fin = aujourd_hui + timedelta(days=jours)
     cal = [f for f in charger_calendrier() if f["div"] in top and aujourd_hui <= f["date"] <= fin
