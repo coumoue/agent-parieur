@@ -52,7 +52,8 @@ COUPES = {
 }
 CHAMPIONNATS.update({code: nom for code, (nom, _) in COUPES.items()})
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
-ESPN_ETAT = {"panne_jusqua": 0.0, "erreur": None}  # si ESPN ne répond pas, on n'insiste pas 30 min
+VERSION_DONNEES = "coupes-2"  # à changer pour vider le cache de l'appli après une correction des données
+ESPN_ETAT = {"panne_jusqua": 0.0, "erreur": None}  # si ESPN ne répond pas, on n'insiste pas 10 min
 
 
 # ----------------------------------------------------------------------------- données
@@ -246,15 +247,15 @@ def _cotes_espn(comp):
     return out
 
 
-def _matchs_espn(div, debut, fin, heures=None):
-    """Matchs d'une coupe entre deux dates (incluses), tels que publiés par ESPN."""
+def _matchs_espn(div, jour, heures=None):
+    """Matchs d'une coupe un jour donné, tels que publiés par ESPN (l'API refuse les plages de dates)."""
     import json
-    url = f"{ESPN}/{COUPES[div][1]}/scoreboard?dates={debut:%Y%m%d}-{fin:%Y%m%d}&limit=1000"
-    nom = f"{div}_{debut:%Y%m%d}_{fin:%Y%m%d}.json"
+    url = f"{ESPN}/{COUPES[div][1]}/scoreboard?dates={jour:%Y%m%d}"
+    nom = f"{div}_{jour:%Y%m%d}.json"
     hors_ligne = time.time() < ESPN_ETAT["panne_jusqua"]
     data = telecharger(url, nom, heures, timeout=12, hors_ligne=hors_ligne)
     if nom in ERREURS and not hors_ligne:
-        ESPN_ETAT.update(panne_jusqua=time.time() + 1800, erreur=ERREURS[nom])
+        ESPN_ETAT.update(panne_jusqua=time.time() + 600, erreur=ERREURS[nom])
     elif data and not hors_ligne:
         ESPN_ETAT.update(panne_jusqua=0.0, erreur=None)
     try:
@@ -285,24 +286,42 @@ def _matchs_espn(div, debut, fin, heures=None):
     return out
 
 
-def charger_resultats_coupe(div, saison):
-    """Résultats d'une saison de coupe (juillet à juin), mois par mois.
-    Les mois terminés sont gardés en cache une semaine : ils ne changent plus."""
+def _jours_de_match(saison):
+    """Jours où une coupe d'Europe peut jouer : mardi, mercredi, jeudi d'août à juin,
+    plus les week-ends de fin mai et juin (finales)."""
     an = 2000 + int(saison[:2])
-    auj = date.today()
+    d, fin = date(an, 8, 1), min(date(an + 1, 6, 15), date.today())
+    out = []
+    while d <= fin:
+        if d.weekday() in (1, 2, 3) or (d >= date(an + 1, 5, 15) and d.weekday() in (5, 6)):
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def _matchs_espn_jours(div, jours):
+    """Télécharge plusieurs jours en parallèle. Les jours passés ne changent plus : cache 30 jours."""
+    from concurrent.futures import ThreadPoolExecutor
+    limite = date.today() - timedelta(days=3)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        listes = ex.map(lambda j: _matchs_espn(div, j, 30 * 24 if j < limite else None), jours)
+    vus, out = set(), []
+    for liste in listes:
+        for m in liste:
+            cle = (m["date"], m["dom"], m["ext"])
+            if cle not in vus:
+                vus.add(cle); out.append(m)
+    return out
+
+
+def charger_resultats_coupe(div, saison):
+    """Résultats d'une saison de coupe (août à juin)."""
     matchs = []
-    for k in range(12):
-        a, mo = an + (6 + k) // 12, (6 + k) % 12 + 1
-        debut = date(a, mo, 1)
-        if debut > auj:
-            break
-        fin = (date(a + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1))
-        heures = 7 * 24 if fin < auj - timedelta(days=3) else None
-        for m in _matchs_espn(div, debut, fin, heures):
-            if m["fini"] and m["etat"] == "post" and m["bd"] is not None and m["be"] is not None:
-                matchs.append({"date": m["date"], "dom": m["dom"], "ext": m["ext"],
-                               "bd": int(m["bd"]), "be": int(m["be"]),
-                               **{k: m[k] for k in ("cote_over", "cote_under", "cote_h", "cote_d", "cote_a")}})
+    for m in _matchs_espn_jours(div, _jours_de_match(saison)):
+        if m["fini"] and m["etat"] == "post" and m["bd"] is not None and m["be"] is not None:
+            matchs.append({"date": m["date"], "dom": m["dom"], "ext": m["ext"],
+                           "bd": int(m["bd"]), "be": int(m["be"]),
+                           **{k: m[k] for k in ("cote_over", "cote_under", "cote_h", "cote_d", "cote_a")}})
     matchs.sort(key=lambda m: m["date"])
     return matchs
 
@@ -311,7 +330,7 @@ def calendrier_coupe(div, jours=14):
     """Matchs de coupe à venir sur les prochains jours."""
     auj = date.today()
     out = []
-    for m in _matchs_espn(div, auj - timedelta(days=1), auj + timedelta(days=jours)):
+    for m in _matchs_espn_jours(div, [auj + timedelta(days=k) for k in range(jours + 1)]):
         if m["etat"] == "pre":
             out.append({k: m[k] for k in ("div", "date", "heure", "dom", "ext", "cote_over", "cote_under",
                                           "cote_h", "cote_d", "cote_a")})
