@@ -13,9 +13,15 @@ if not cl:
     st.stop()
 fav = st.session_state.get("fav_ligues", [])
 divs = [r["div"] for r in cl]
-absentes = [ap.CHAMPIONNATS[d].split(" - ")[1] for d in ap.COUPES if d not in divs]
+absentes = [d for d in ap.COUPES if d not in divs]
 if absentes:
-    st.info(" et ".join(absentes) + " : données momentanément indisponibles, nouvel essai dans quelques minutes.")
+    details = []
+    for d in absentes:
+        n = len(ap.charger_resultats(d, ap.code_saison()))
+        details.append(f"{ap.CHAMPIONNATS[d].split(' - ')[1]} : {n} match(s) reçu(s)")
+    err = ap.ESPN_ETAT.get("erreur") or next(iter(ap.ERREURS.values()), None)
+    st.info("Coupes d'Europe : données momentanément indisponibles, nouvel essai dans quelques minutes.  \n"
+            f"Détail : {' ; '.join(details)}" + (f" — erreur : {err}" if err else ""))
 defaut = divs.index(fav[0]) if fav and fav[0] in divs else 0
 div = st.selectbox("Championnat", divs, index=defaut, format_func=lambda d: ap.CHAMPIONNATS[d])
 t1, t2, t3 = st.tabs(["Classement", "Buts par équipe", "Championnats les plus prolifiques"])

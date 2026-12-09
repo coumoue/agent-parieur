@@ -52,7 +52,8 @@ COUPES = {
 }
 CHAMPIONNATS.update({code: nom for code, (nom, _) in COUPES.items()})
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
-VERSION_DONNEES = "coupes-2"  # à changer pour vider le cache de l'appli après une correction des données
+ESPN_SECOURS = "https://site.web.api.espn.com/apis/site/v2/sports/soccer"  # même API, autre adresse
+VERSION_DONNEES = "coupes-3"  # à changer pour vider le cache de l'appli après une correction des données
 ESPN_ETAT = {"panne_jusqua": 0.0, "erreur": None}  # si ESPN ne répond pas, on n'insiste pas 10 min
 
 
@@ -254,6 +255,8 @@ def _matchs_espn(div, jour, heures=None):
     nom = f"{div}_{jour:%Y%m%d}.json"
     hors_ligne = time.time() < ESPN_ETAT["panne_jusqua"]
     data = telecharger(url, nom, heures, timeout=12, hors_ligne=hors_ligne)
+    if nom in ERREURS and not hors_ligne:
+        data = telecharger(url.replace(ESPN, ESPN_SECOURS), nom, heures, timeout=12)
     if nom in ERREURS and not hors_ligne:
         ESPN_ETAT.update(panne_jusqua=time.time() + 600, erreur=ERREURS[nom])
     elif data and not hors_ligne:
