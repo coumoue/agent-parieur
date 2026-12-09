@@ -29,8 +29,11 @@ FAQ = [
     ("Je dois retaper mon code à chaque visite ?", "Non : sur le même appareil, tu restes connecté même si tu "
      "actualises la page. Après 5 minutes sans connexion ni action, ou sur un autre appareil, remets ton code dans "
      "« Mon accès » (l'autre appareil est alors déconnecté)."),
-    ("Puis-je regarder les matchs en direct ?", "La page « En direct » donne les scores en temps réel et, pour chaque match, "
-     "les chaînes qui le diffusent légalement (Canal+ Afrique, New World TV...). L'appli ne diffuse pas de vidéo."),
+    ("Puis-je regarder les matchs en direct ?", "La page « En direct » donne les scores en temps réel et, dans la fiche de "
+     "chaque match, les chaînes qui le diffusent légalement (Canal+ Afrique, New World TV...). L'appli ne diffuse pas de vidéo."),
+    ("Quels championnats sont couverts par les scores ?", "Environ 220 compétitions : coupes d'Europe et d'Afrique, "
+     "sélections, grands championnats européens et leurs divisions inférieures, Amériques, Asie... Certains "
+     "championnats africains (dont la Ligue 1 ivoirienne) ne sont pas encore disponibles chez notre fournisseur de scores."),
     ("Puis-je partager mon code ?", "Non, le code est personnel. Un code partagé peut être désactivé."),
 ]
 for q, r in FAQ:
