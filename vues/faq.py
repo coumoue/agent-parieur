@@ -26,8 +26,11 @@ FAQ = [
      "le Premium est actif pendant 30 jours."),
     ("Que se passe-t-il après 30 jours ?", "Ton accès repasse automatiquement en mode gratuit. Pour continuer en Premium, "
      "demande un nouveau code. Il n'y a aucun prélèvement automatique."),
-    ("Je dois retaper mon code à chaque visite ?", "Non si tu gardes la page en favori après l'activation : ton accès est "
-     "mémorisé dans son adresse. Sinon, entre de nouveau ton code dans « Mon accès »."),
+    ("Je dois retaper mon code à chaque visite ?", "Non : sur le même appareil, tu restes connecté même si tu "
+     "actualises la page. Après 5 minutes sans connexion ni action, ou sur un autre appareil, remets ton code dans "
+     "« Mon accès » (l'autre appareil est alors déconnecté)."),
+    ("Puis-je regarder les matchs en direct ?", "La page « En direct » donne les scores en temps réel et, pour chaque match, "
+     "les chaînes qui le diffusent légalement (Canal+ Afrique, New World TV...). L'appli ne diffuse pas de vidéo."),
     ("Puis-je partager mon code ?", "Non, le code est personnel. Un code partagé peut être désactivé."),
 ]
 for q, r in FAQ:

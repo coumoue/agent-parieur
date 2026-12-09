@@ -12,14 +12,19 @@ Secrets Streamlit attendus (Manage app > Settings > Secrets) :
     SUPABASE_CLE = "clé service_role"
 
 Usage unique : à la première activation, le code est enregistré dans la base comme « utilisé » avec un
-jeton personnel. Le même code est ensuite refusé partout ailleurs. L'accès suit le jeton (mémorisé dans
-l'adresse de la page), et un seul appareil peut être connecté à la fois : s'il s'ouvre ailleurs, l'autre
-appareil est déconnecté.
+jeton personnel. Son propriétaire peut le retaper plus tard (après une déconnexion), mais un seul appareil
+peut être connecté à la fois : s'il s'ouvre ailleurs, l'autre appareil est déconnecté.
+
+Connexion mémorisée : après la première connexion, le navigateur garde un cookie de session (identifiant
+aléatoire, rien de secret dedans). Le serveur associe cet identifiant à l'état de la visite (18 ans confirmés,
+Premium, admin) et à l'heure de la dernière activité. Une actualisation de la page reprend donc la session,
+sauf après 5 minutes sans aucune connexion ni action : il faut alors repasser par l'accueil et remettre son code.
 """
 import base64
 import hashlib
 import hmac
 import secrets as _alea
+import threading
 import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -134,20 +139,25 @@ def _sortir(message=None):
     for k in ("code_premium", "jeton", "jeton_ok", "verif_t"):
         s.pop(k, None)
     s["fin_premium"] = None
-    for k in ("code", "acces"):
-        if k in st.query_params:
-            del st.query_params[k]
+    _nettoyer_adresse()
     if message:
         s["message_acces"] = message
 
 
+def _nettoyer_adresse():
+    """Les anciennes versions mettaient l'accès dans l'adresse (?acces= / ?code=) : on l'enlève, la
+    connexion est désormais mémorisée par le cookie de session, avec expiration après inactivité."""
+    for k in ("code", "acces"):
+        if k in st.query_params:
+            del st.query_params[k]
+
+
 def initialiser():
-    """À appeler à chaque affichage : reprend l'accès mémorisé dans l'adresse et revérifie tout."""
+    """À appeler à chaque affichage : revérifie l'accès Premium de la session."""
     s = st.session_state
+    _nettoyer_adresse()
     if base_active():
-        jeton = s.get("jeton") or st.query_params.get("acces")
-        if "code" in st.query_params:          # ancien format : le code ne doit plus circuler dans l'adresse
-            del st.query_params["code"]
+        jeton = s.get("jeton")
         if not jeton:
             return
         if s.get("jeton_ok") and time.time() - s.get("verif_t", 0) < 30:
@@ -166,22 +176,25 @@ def initialiser():
             if s.get("jeton_ok"):              # j'étais connecté, quelqu'un a ouvert l'accès ailleurs
                 return _sortir("Ton accès Premium a été ouvert sur un autre appareil : cet appareil est déconnecté. "
                                "Un code ne peut servir qu'à une seule personne.")
-            try:                               # nouvelle visite : cet appareil devient l'appareil actif
-                _req("PATCH", {"jeton": f"eq.{jeton}"}, {"session": sid, "active_le": datetime.now(timezone.utc).isoformat()}).raise_for_status()
+            try:                               # reprise de session : cet appareil redevient l'appareil actif
+                _prendre_la_main(jeton)
             except Exception:
                 return
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=ligne["code"], fin_premium=fin)
-        st.query_params["acces"] = jeton
         return
     # Sans base : vérification simple du code (il reste partageable)
-    code = s.get("code_premium") or st.query_params.get("code")
+    code = s.get("code_premium")
     if code:
         fin, err = verifier(code)
         if err:
-            _sortir()
+            _sortir(err)
         else:
             s["code_premium"], s["fin_premium"] = normaliser(code), fin
-            st.query_params["code"] = normaliser(code)
+
+
+def _prendre_la_main(jeton):
+    _req("PATCH", {"jeton": f"eq.{jeton}"},
+         {"session": _id_session(), "active_le": datetime.now(timezone.utc).isoformat()}).raise_for_status()
 
 
 def activer(texte):
@@ -201,15 +214,19 @@ def activer(texte):
                      prefer="return=minimal")
         except Exception:
             return False, "Activation impossible pour le moment. Réessaie dans quelques minutes."
-        if r.status_code == 409:
-            return False, "Ce code a déjà été utilisé. Chaque code est personnel et ne sert qu'une seule fois."
-        if r.status_code >= 300:
+        if r.status_code == 409:               # code déjà activé : son propriétaire se reconnecte
+            try:                               # (l'appareil connecté avant, s'il y en a un, est déconnecté)
+                q = _req("GET", {"code": f"eq.{code}", "select": "*"})
+                q.raise_for_status()
+                jeton = q.json()[0]["jeton"]
+                _prendre_la_main(jeton)
+            except Exception:
+                return False, "Connexion impossible pour le moment. Réessaie dans quelques minutes."
+        elif r.status_code >= 300:
             return False, "Activation impossible pour le moment. Réessaie dans quelques minutes."
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=code, fin_premium=fin)
-        st.query_params["acces"] = jeton
     else:
         s["code_premium"], s["fin_premium"] = code, fin
-        st.query_params["code"] = code
     return True, f"Premium activé jusqu'au {fin:%d/%m/%Y}. Bon match !"
 
 
@@ -240,3 +257,123 @@ def mur(titre="Réservé aux membres Premium", texte=None):
     a, b = st.columns(2)
     a.page_link("vues/activer.py", label="J'ai un code", icon=":material/key:", width="stretch")
     b.page_link("vues/tarifs.py", label="Passer en Premium", icon=":material/workspace_premium:", width="stretch")
+
+
+# ----------------------------------------------------------------------------- connexion mémorisée
+
+INACTIVITE_MAX = 5 * 60        # secondes sans connexion ni action avant de devoir se reconnecter
+COOKIE = "ap_session"
+
+
+@st.cache_resource
+def _sessions():
+    """Sessions connues du serveur : identifiant -> état de la visite et heure de dernière activité.
+    En mémoire : un redémarrage de l'appli (mise à jour) oblige simplement à se reconnecter."""
+    return {"verrou": threading.Lock(), "d": {}}
+
+
+def _etat(s):
+    return {"majeur": bool(s.get("majeur")), "admin": bool(s.get("admin")),
+            "jeton": s.get("jeton") if base_active() else None,
+            "code": None if base_active() else s.get("code_premium")}
+
+
+def _expirer(message=True):
+    s = st.session_state
+    connecte = bool(s.get("admin") or s.get("fin_premium"))
+    _sortir()
+    for k in ("admin", "majeur", "sess"):
+        s.pop(k, None)
+    s["_cookie"] = "effacer"
+    if message:
+        s["message_acces"] = ("Tu as été déconnecté après 5 minutes d'inactivité. Remets ton code pour retrouver le Premium."
+                              if connecte else "Session expirée après 5 minutes d'inactivité.")
+
+
+def restaurer():
+    """Début de chaque affichage. À l'ouverture de la page (ou après une actualisation), reprend la session
+    mémorisée dans le navigateur si elle a servi il y a moins de 5 min. Ensuite, vérifie l'inactivité."""
+    s = st.session_state
+    S = _sessions()
+    if not s.get("_restaure"):
+        s["_restaure"] = True
+        try:
+            tok = st.context.cookies.get(COOKIE)
+        except Exception:
+            tok = None
+        if tok:
+            with S["verrou"]:
+                e = S["d"].get(tok)
+                if e and time.time() - e["t"] > INACTIVITE_MAX:
+                    S["d"].pop(tok, None)
+            if not e:
+                s["_cookie"] = "effacer"
+            elif time.time() - e["t"] > INACTIVITE_MAX:
+                s["_cookie"] = "effacer"
+                if e.get("admin") or e.get("jeton") or e.get("code"):
+                    s["message_acces"] = ("Tu as été déconnecté après 5 minutes d'inactivité. "
+                                          "Remets ton code pour retrouver le Premium.")
+            else:
+                s["sess"] = tok
+                s["majeur"] = e["majeur"] or s.get("majeur", False)
+                if e["admin"]:
+                    s["admin"] = True
+                if e["jeton"]:
+                    s["jeton"] = e["jeton"]
+                if e["code"]:
+                    s["code_premium"] = e["code"]
+        return
+    toucher(rerun=False)
+
+
+def toucher(rerun=True):
+    """Note une activité (action ou page ouverte). Si la session était restée plus de 5 min sans
+    connexion (téléphone en veille, réseau coupé...), elle est fermée."""
+    s = st.session_state
+    tok = s.get("sess")
+    if not tok:
+        return
+    S = _sessions()
+    with S["verrou"]:
+        e = S["d"].get(tok)
+        if e and time.time() - e["t"] <= INACTIVITE_MAX:
+            e["t"] = time.time()
+            return
+        S["d"].pop(tok, None)
+    _expirer()
+    if rerun:
+        st.rerun(scope="app")
+
+
+def memoriser():
+    """Fin de la partie commune de chaque affichage : enregistre l'état de la visite côté serveur et
+    dépose (ou efface) le cookie de session dans le navigateur."""
+    s = st.session_state
+    S = _sessions()
+    maintenant = time.time()
+    if s.get("majeur"):
+        tok = s.get("sess") or _alea.token_urlsafe(24)
+        s["sess"] = tok
+        with S["verrou"]:
+            S["d"][tok] = {**_etat(s), "t": maintenant}
+            for k in [k for k, e in S["d"].items() if maintenant - e["t"] > 3600]:
+                del S["d"][k]
+        if s.get("_cookie") != tok:
+            _ecrire_cookie(tok)
+            s["_cookie_n"] = s.get("_cookie_n", 0) + 1
+            if s["_cookie_n"] >= 3:            # écrit sur 3 affichages pour être sûr qu'il est passé
+                s["_cookie"], s["_cookie_n"] = tok, 0
+    elif s.get("_cookie") == "effacer":
+        _ecrire_cookie(None)
+
+
+def _ecrire_cookie(valeur):
+    attr = f"{COOKIE}={valeur}; max-age=2592000" if valeur else f"{COOKIE}=; max-age=0"
+    js = ("(function(){var c='" + attr + "; path=/; SameSite=Lax';"
+          "try{if(window.top.location.protocol==='https:')c+='; Secure'}catch(e){}"
+          "try{document.cookie=c}catch(e){}try{window.parent.document.cookie=c}catch(e){}})();")
+    try:
+        st.html(f"<span class='ap-cookie'></span><script>{js}</script>", unsafe_allow_javascript=True)
+    except TypeError:                          # ancienne version de Streamlit
+        import streamlit.components.v1 as components
+        components.html(f"<script>{js}</script>", height=0)

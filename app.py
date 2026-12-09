@@ -18,7 +18,9 @@ st.set_page_config(page_title=CFG.NOM_APP, page_icon="⚽", layout="centered", i
 theme.appliquer()
 theme.css_pages()
 
+acces.restaurer()      # reprend la connexion après une actualisation (moins de 5 min d'inactivité)
 acces.initialiser()
+acces.memoriser()
 if st.session_state.get("message_acces"):
     st.warning(st.session_state.pop("message_acces"))
 
@@ -39,8 +41,19 @@ if not st.session_state.get("majeur"):
         st.error("Désolé, ce service n'est pas accessible aux mineurs.")
     st.stop()
 
+
+
+@st.fragment(run_every=60)
+def _presence():
+    """Tant que la page est ouverte et connectée, la session reste active."""
+    acces.toucher()
+
+
+_presence()
+
 pages = {
     "": [st.Page("vues/accueil.py", title="Accueil", icon=":material/home:", url_path="accueil", default=True),
+         st.Page("vues/direct.py", title="En direct", icon=":material/live_tv:", url_path="direct"),
          st.Page("vues/pronostics.py", title="Pronostics", icon=":material/sports_soccer:", url_path="pronostics"),
          st.Page("vues/tickets.py", title="Tickets", icon=":material/confirmation_number:", url_path="tickets"),
          st.Page("vues/resultats.py", title="Résultats", icon=":material/task_alt:", url_path="resultats"),

@@ -12,8 +12,9 @@ if acces.premium() and not acces.admin():
                 f"<div style='color:#B8C7D6'>Valable jusqu'au <b>{fin:%d/%m/%Y}</b> "
                 f"({acces.jours_restants()} jour(s) restant(s)). Ensuite, ton accès repasse en mode gratuit.</div></div>",
                 unsafe_allow_html=True)
-    st.info("Ajoute cette page à tes favoris : ton accès est mémorisé dans son adresse. Ton code ne peut plus "
-            "être utilisé ailleurs, et ton accès ne fonctionne que sur un appareil à la fois.")
+    st.info("Tu restes connecté sur cet appareil, même si tu actualises la page. Après 5 minutes sans connexion "
+            "ni action, il faudra remettre ton code. Ton accès ne fonctionne que sur un appareil à la fois : "
+            "s'il est ouvert ailleurs, cet appareil est déconnecté.")
 else:
     if not acces.admin():
         st.write("Tu utilises le mode **gratuit**. Entre ton code personnel pour débloquer le Premium pendant 1 mois. "

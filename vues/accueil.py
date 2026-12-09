@@ -25,6 +25,7 @@ c2.page_link("vues/tickets.py", label="Tickets et pari du jour", icon=":material
 c3, c4 = st.columns(2)
 c3.page_link("vues/resultats.py", label="Résultats vérifiés", icon=":material/task_alt:", width="stretch")
 c4.page_link("vues/classements.py", label="Classements", icon=":material/leaderboard:", width="stretch")
+st.page_link("vues/direct.py", label="Matchs du jour et scores en direct", icon=":material/live_tv:", width="stretch")
 
 st.subheader("Pourquoi c'est différent")
 st.markdown("""<div class="atouts">

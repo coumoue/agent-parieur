@@ -91,6 +91,7 @@ def _css():
 .perf{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:6px 0 10px}
 .perf div{background:var(--carte);border:1px solid var(--bord);border-radius:14px;padding:10px 12px;font-size:.75rem;color:var(--doux)}
 .perf b{display:block;font-size:1.3rem;color:var(--texte)}
+div[data-testid="stElementContainer"]:has(.ap-cookie),div[data-testid="stElementContainer"]:has(iframe[height="0"]){display:none}
 @media(max-width:600px){.hero h1{font-size:1.4rem}.carte .corps{gap:10px}.anneau{width:54px;height:54px}
  .anneau span{width:42px;height:42px;font-size:.85rem}.equipes{font-size:.95rem}
  .lm{grid-template-columns:44px minmax(80px,1fr) minmax(0,48%);gap:8px;padding:9px 10px}.lm .pr b{font-size:.8rem}}
