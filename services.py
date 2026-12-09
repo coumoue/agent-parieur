@@ -100,3 +100,35 @@ def cle_match(m):
     return f"{m['div']}|{m['date']}|{m['dom']}|{m['ext']}"
 
 
+
+
+# ----------------------------------------------------------------------------- préchauffage
+
+@st.cache_resource
+def prechauffer():
+    """Lance une seule fois par serveur un fil de fond qui garde les calculs lourds prêts (pronostics,
+    autocritique, matchs du jour et de demain) : les visiteurs n'attendent plus le premier calcul."""
+    import threading
+    import time as _t
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    def boucle():
+        _t.sleep(5)
+        while True:
+            try:
+                import composants
+                composants.contexte()
+            except Exception as e:  # noqa: BLE001
+                print(f"préchauffage pronostics : {e}")
+            try:
+                import direct
+                auj = datetime.now(ZoneInfo("Africa/Abidjan")).date()
+                for d in (auj, auj + timedelta(days=1)):
+                    direct.matchs_du_jour(d)
+            except Exception as e:  # noqa: BLE001
+                print(f"préchauffage matchs : {e}")
+            _t.sleep(300)
+
+    threading.Thread(target=boucle, daemon=True, name="prechauffage").start()
+    return True

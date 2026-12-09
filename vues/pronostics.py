@@ -21,6 +21,16 @@ if not matchs:
     st.warning("Aucun match à venir dans le calendrier pour l'instant. Il est mis à jour le mardi et le vendredi.")
     st.stop()
 
+with st.expander("⭐ Mes favoris" + (f" ({len(fav_l) + len(fav_e)})" if fav_l or fav_e else ""),
+                 expanded=False):
+    toutes_eq = sorted({e for m in matchs for e in (m["dom"], m["ext"])} | fav_e)
+    s["fav_ligues"] = st.multiselect("Championnats suivis", list(ap.CHAMPIONNATS), default=sorted(fav_l),
+                                     format_func=lambda d: ap.CHAMPIONNATS[d], placeholder="Choisir des championnats")
+    s["fav_equipes"] = st.multiselect("Équipes suivies", toutes_eq, default=sorted(fav_e),
+                                      placeholder="Choisir des équipes")
+    st.caption("Active « Pour vous » pour ne voir que leurs matchs. Les favoris sont gardés pendant ta visite.")
+    fav_l, fav_e = set(s["fav_ligues"]), set(s["fav_equipes"])
+
 recherche = st.text_input("Rechercher une équipe ou un championnat", placeholder="Rechercher une équipe ou un championnat",
                           label_visibility="collapsed")
 jours = sorted({m["date"] for m in matchs})
@@ -33,7 +43,7 @@ lig = c1.multiselect("Championnats", sorted({m["div"] for m in matchs}, key=lamb
                      format_func=ligue, placeholder="Tous les championnats", label_visibility="collapsed")
 tri = c2.selectbox("Tri", ["Par championnat", "Plus sûrs d'abord", "Par heure", "Plus fiables d'abord"],
                    label_visibility="collapsed")
-pour_vous = c3.toggle("Pour vous", help="Seulement vos championnats et équipes favoris (page Favoris)",
+pour_vous = c3.toggle("Pour vous", help="Seulement tes championnats et équipes favoris (voir « Mes favoris »)",
                       disabled=not (fav_l or fav_e))
 
 q = recherche.strip().lower()

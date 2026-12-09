@@ -254,9 +254,8 @@ def mur(titre="Réservé aux membres Premium", texte=None):
     st.markdown(f"<div class='vedette-tip'><h4>🔒 {titre}</h4><div style='color:#B8C7D6'>"
                 f"{texte or 'Passe en Premium pour ' + CFG.PRIX_PREMIUM + ' par mois et débloque toutes les fonctions.'}"
                 "</div></div>", unsafe_allow_html=True)
-    a, b = st.columns(2)
-    a.page_link("vues/activer.py", label="J'ai un code", icon=":material/key:", width="stretch")
-    b.page_link("vues/tarifs.py", label="Passer en Premium", icon=":material/workspace_premium:", width="stretch")
+    st.page_link("vues/tarifs.py", label="Passer en Premium ou entrer mon code", icon=":material/workspace_premium:",
+                 width="stretch")
 
 
 # ----------------------------------------------------------------------------- connexion mémorisée
