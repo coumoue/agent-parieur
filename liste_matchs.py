@@ -206,8 +206,101 @@ def ouvrir(go):
                 st.toast("Détails de ce match indisponibles pour le moment.")
         elif p[0] == "t":
             _fiche_equipe(p[1], p[2])
+        elif p[0] == "p":                       # match d'un pronostic : p|div|date|dom|ext
+            slug = DIV_ESPN.get(p[1])
+            m = rapprocher(slug, datetime.fromisoformat(p[2]).date(), p[3], p[4]) if slug else None
+            if m:
+                _fiche(m)
+            else:
+                st.toast("Statistiques détaillées indisponibles pour ce match chez notre fournisseur de scores.")
+        elif p[0] == "q":                       # équipe d'un pronostic : q|div|nom
+            slug = DIV_ESPN.get(p[1])
+            tid = equipe_par_nom(slug, p[2]) if slug else None
+            if tid:
+                _fiche_equipe(slug, tid)
+            else:
+                st.toast("Fiche indisponible pour cette équipe chez notre fournisseur de scores.")
     except (ValueError, IndexError):
         return
+
+
+# ----------------------------------------------------------------------------- pronostics -> fiches ESPN
+
+# Championnats des pronostics (codes football-data.co.uk) -> compétitions ESPN
+DIV_ESPN = {"E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4", "EC": "eng.5", "SC0": "sco.1", "SC1": "sco.2",
+            "D1": "ger.1", "D2": "ger.2", "I1": "ita.1", "I2": "ita.2", "SP1": "esp.1", "SP2": "esp.2", "F1": "fra.1",
+            "F2": "fra.2", "N1": "ned.1", "B1": "bel.1", "P1": "por.1", "T1": "tur.1", "G1": "gre.1",
+            "CL": "uefa.champions", "EL": "uefa.europa"}
+# Noms courts de football-data.co.uk -> noms complets
+ALIAS = {"man city": "manchester city", "man united": "manchester united", "nott'm forest": "nottingham forest",
+         "wolves": "wolverhampton wanderers", "sheffield weds": "sheffield wednesday", "sheffield united": "sheffield united",
+         "qpr": "queens park rangers", "west brom": "west bromwich albion", "ath madrid": "atletico madrid",
+         "ath bilbao": "athletic club", "betis": "real betis", "sociedad": "real sociedad", "celta": "celta vigo",
+         "espanol": "espanyol", "vallecano": "rayo vallecano", "m'gladbach": "borussia monchengladbach",
+         "ein frankfurt": "eintracht frankfurt", "leverkusen": "bayer leverkusen", "fc koln": "koln",
+         "paris sg": "paris saint-germain", "st etienne": "saint-etienne", "inter": "internazionale", "milan": "ac milan",
+         "sp lisbon": "sporting cp", "for sittard": "fortuna sittard", "spal": "spal", "sp gijon": "sporting gijon",
+         "la coruna": "deportivo la coruna", "st pauli": "st. pauli", "greuther furth": "greuther furth",
+         "dortmund": "borussia dortmund", "bayern munich": "bayern munich", "hertha": "hertha berlin",
+         "union berlin": "union berlin", "mainz": "mainz 05", "olympiakos": "olympiacos", "paok": "paok salonika",
+         "ad. demirspor": "adana demirspor", "buyuksehyr": "istanbul basaksehir", "basaksehir": "istanbul basaksehir"}
+
+
+def _norm(n):
+    import unicodedata
+    n = unicodedata.normalize("NFKD", str(n)).encode("ascii", "ignore").decode().lower()
+    n = ALIAS.get(n, n)
+    for c in ".-'&":
+        n = n.replace(c, " ")
+    mots = [w for w in n.split() if w not in {"fc", "afc", "cf", "sc", "ac", "cd", "sv", "ssc", "as", "club", "de", "the"}]
+    return " ".join(mots)
+
+
+def _sim(a, b):
+    from difflib import SequenceMatcher
+    a, b = _norm(a), _norm(b)
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    if a in b or b in a:
+        return 0.9
+    ta, tb = set(a.split()), set(b.split())
+    commun = len(ta & tb) / max(1, min(len(ta), len(tb)))
+    return max(SequenceMatcher(None, a, b).ratio(), 0.85 * commun)
+
+
+def rapprocher(slug, jour, dom, ext):
+    """Le match ESPN correspondant à un match des pronostics (mêmes équipes, même jour à 1 jour près)."""
+    meilleur, score = None, 0.0
+    for d in (jour, jour - timedelta(days=1), jour + timedelta(days=1)):
+        for x in D._telecharger(slug, d):
+            sd, se = _sim(dom, x["dom"]), _sim(ext, x["ext"])
+            if min(sd, se) >= 0.5 and sd + se > score:
+                meilleur, score = x, sd + se
+        if score >= 1.6:
+            break
+    return dict(meilleur, local=meilleur["utc"].astimezone(TZ)) if meilleur and score >= 1.3 else None
+
+
+def equipe_par_nom(slug, nom):
+    """Identifiant ESPN d'une équipe à partir de son nom (via le classement de la compétition)."""
+    meilleur, score = None, 0.0
+    for _, lignes in D.classement(slug):
+        for l in lignes:
+            s_ = _sim(nom, l["nom"])
+            if s_ > score:
+                meilleur, score = l["id"], s_
+    return meilleur if score >= 0.65 else None
+
+
+def attr_match(m):
+    """Attribut data-go d'un match des pronostics (dict avec div, date, dom, ext)."""
+    return esc(f"p|{m['div']}|{m['date'].isoformat()}|{m['dom']}|{m['ext']}")
+
+
+def attr_equipe(div, nom):
+    return esc(f"q|{div}|{nom}")
 
 
 def trouver(slug, eid, jour):

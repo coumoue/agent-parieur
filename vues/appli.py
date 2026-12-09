@@ -71,11 +71,11 @@ def carte_pari(sel, num=None):
     f_d, f_e = ap.forme(hist, m["dom"]), ap.forme(hist, m["ext"])
     tete = f"{num}. " if num else ""
     est = "" if sel["reelle"] else "<span class='est'>estimée</span>"
-    st.markdown(f"""<div class="carte">
+    st.markdown(f"""<div class="carte"{K._go_m(m)}>
 <div class="haut"><span>{tete}{ap.jour(m['date'])} · {ap.heure_locale(m['date'], m['heure'])} GMT</span>
 <span class="badge">{esc(ligue(m['div'], False))}</span></div>
 <div class="corps"><div class="anneau" style="--p:{sel['p']*100:.0f};--c:{COUL[niveau(sel['p'])]}"><span>{sel['p']:.0%}</span></div>
-<div class="equipes">{esc(m['dom'])}<span class="f">{pastilles(f_d)}</span><br>{esc(m['ext'])}<span class="f">{pastilles(f_e)}</span></div>
+<div class="equipes">{K.nom_eq(m, 'dom')}<span class="f">{pastilles(f_d)}</span><br>{K.nom_eq(m, 'ext')}<span class="f">{pastilles(f_e)}</span></div>
 <div class="cote"><small>cote</small><b>{sel['cote']:.2f}</b>{est}</div></div>
 <div class="pari">{esc(nom_pari(sel['code']))}</div>
 <div class="details"><span>Buts attendus <b>{m['buts_attendus']:.1f}</b></span>
