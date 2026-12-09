@@ -54,6 +54,7 @@ _presence()
 pages = {
     "": [st.Page("vues/accueil.py", title="Accueil", icon=":material/home:", url_path="accueil", default=True),
          st.Page("vues/direct.py", title="En direct", icon=":material/live_tv:", url_path="direct"),
+         st.Page("vues/calendrier.py", title="Calendrier", icon=":material/calendar_month:", url_path="calendrier"),
          st.Page("vues/pronostics.py", title="Pronostics", icon=":material/sports_soccer:", url_path="pronostics"),
          st.Page("vues/tickets.py", title="Tickets", icon=":material/confirmation_number:", url_path="tickets"),
          st.Page("vues/resultats.py", title="Résultats", icon=":material/task_alt:", url_path="resultats"),
