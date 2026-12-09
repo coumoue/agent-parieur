@@ -13,6 +13,9 @@ if not cl:
     st.stop()
 fav = st.session_state.get("fav_ligues", [])
 divs = [r["div"] for r in cl]
+absentes = [ap.CHAMPIONNATS[d].split(" - ")[1] for d in ap.COUPES if d not in divs]
+if absentes:
+    st.info(" et ".join(absentes) + " : données momentanément indisponibles, nouvel essai dans quelques minutes.")
 defaut = divs.index(fav[0]) if fav and fav[0] in divs else 0
 div = st.selectbox("Championnat", divs, index=defaut, format_func=lambda d: ap.CHAMPIONNATS[d])
 t1, t2, t3 = st.tabs(["Classement", "Buts par équipe", "Championnats les plus prolifiques"])

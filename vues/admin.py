@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 import acces
+from services import ap
 
 if not acces.admin():
     st.stop()
@@ -80,3 +81,10 @@ with st.expander("Désactiver un code avant sa fin"):
 if st.button("Quitter le mode administrateur"):
     s["admin"] = False
     st.rerun()
+
+st.subheader("Données des coupes d'Europe")
+for d, (nom, _) in ap.COUPES.items():
+    n = len(ap.charger_resultats(d, ap.code_saison()))
+    st.write(f"{nom} : {n} matchs joués chargés cette saison, {len(ap.calendrier_coupe(d))} à venir (14 jours).")
+if ap.ESPN_ETAT["erreur"]:
+    st.error(f"ESPN ne répond pas : {ap.ESPN_ETAT['erreur']}")
