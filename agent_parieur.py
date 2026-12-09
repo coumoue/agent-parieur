@@ -52,6 +52,7 @@ COUPES = {
 }
 CHAMPIONNATS.update({code: nom for code, (nom, _) in COUPES.items()})
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+ESPN_ETAT = {"panne_jusqua": 0.0, "erreur": None}  # si ESPN ne répond pas, on n'insiste pas 30 min
 
 
 # ----------------------------------------------------------------------------- données
@@ -64,21 +65,28 @@ def code_saison(d=None, decalage=0):
     return f"{debut % 100:02d}{(debut + 1) % 100:02d}"
 
 
-def telecharger(url, nom_cache, heures=None):
+ERREURS = {}  # nom du fichier -> dernière erreur de téléchargement (pour le diagnostic)
+
+
+def telecharger(url, nom_cache, heures=None, timeout=30, hors_ligne=False):
     os.makedirs(CACHE_DIR, exist_ok=True)
     chemin = os.path.join(CACHE_DIR, nom_cache)
     heures = CACHE_HEURES if heures is None else heures
     if os.path.exists(chemin) and time.time() - os.path.getmtime(chemin) < heures * 3600:
         with open(chemin, "rb") as f:
             return f.read()
+    if hors_ligne:
+        return open(chemin, "rb").read() if os.path.exists(chemin) else None
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             data = r.read()
         with open(chemin, "wb") as f:
             f.write(data)
+        ERREURS.pop(nom_cache, None)
         return data
     except Exception as e:
+        ERREURS[nom_cache] = f"{type(e).__name__}: {e}"
         if os.path.exists(chemin):  # on se rabat sur l'ancienne copie
             with open(chemin, "rb") as f:
                 return f.read()
@@ -242,7 +250,13 @@ def _matchs_espn(div, debut, fin, heures=None):
     """Matchs d'une coupe entre deux dates (incluses), tels que publiés par ESPN."""
     import json
     url = f"{ESPN}/{COUPES[div][1]}/scoreboard?dates={debut:%Y%m%d}-{fin:%Y%m%d}&limit=1000"
-    data = telecharger(url, f"{div}_{debut:%Y%m%d}_{fin:%Y%m%d}.json", heures)
+    nom = f"{div}_{debut:%Y%m%d}_{fin:%Y%m%d}.json"
+    hors_ligne = time.time() < ESPN_ETAT["panne_jusqua"]
+    data = telecharger(url, nom, heures, timeout=12, hors_ligne=hors_ligne)
+    if nom in ERREURS and not hors_ligne:
+        ESPN_ETAT.update(panne_jusqua=time.time() + 1800, erreur=ERREURS[nom])
+    elif data and not hors_ligne:
+        ESPN_ETAT.update(panne_jusqua=0.0, erreur=None)
     try:
         events = json.loads(data.decode("utf-8")).get("events", []) if data else []
     except (ValueError, UnicodeDecodeError):

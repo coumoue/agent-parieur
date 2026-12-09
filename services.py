@@ -13,6 +13,19 @@ ap = importlib.reload(ap)
 M = importlib.reload(M)
 ap.CACHE_HEURES = 3
 
+
+@st.cache_resource
+def _version_donnees():
+    return {"v": None}
+
+
+# Les résultats en cache ne dépendent pas de la liste des championnats : quand elle change
+# (ex. ajout des coupes d'Europe), on vide le cache pour ne pas afficher l'ancienne liste.
+_sig = ",".join(sorted(ap.CHAMPIONNATS))
+if _version_donnees()["v"] != _sig:
+    st.cache_data.clear()
+    _version_donnees()["v"] = _sig
+
 # ----------------------------------------------------------------------------- données (en cache)
 
 @st.cache_data(ttl=3 * 3600, show_spinner=False)
