@@ -73,8 +73,13 @@ pages = {
 }
 if acces.admin():
     pages["Admin"] = [st.Page("vues/admin.py", title="Codes d'accès", icon=":material/admin_panel_settings:", url_path="admin")]
+import liste_matchs  # noqa: E402  (fiches de match et d'équipe, ouvertes sans recharger la page)
+liste_matchs = importlib.reload(liste_matchs)
+clic = liste_matchs.capter()
 try:
     nav = st.navigation(pages, position="top")
 except TypeError:
     nav = st.navigation(pages)
 nav.run()
+if clic:
+    liste_matchs.ouvrir(clic)

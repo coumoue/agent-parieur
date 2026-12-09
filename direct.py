@@ -237,6 +237,7 @@ def _lire(slug, data):
             "dom": dom["team"].get("displayName") or dom["team"].get("name", "?"),
             "ext": ext["team"].get("displayName") or ext["team"].get("name", "?"),
             "logo_dom": dom["team"].get("logo", ""), "logo_ext": ext["team"].get("logo", ""),
+            "id_dom": str(dom["team"].get("id") or dom.get("id") or ""), "id_ext": str(ext["team"].get("id") or ext.get("id") or ""),
             "bd": _num(dom.get("score")) if etat in ("in", "post") else None,
             "be": _num(ext.get("score")) if etat in ("in", "post") else None,
             "tab": (_num(tab(dom)), _num(tab(ext))) if tab(dom) is not None else None,
@@ -401,3 +402,142 @@ def fiche(slug, event_id, en_cours=False):
         for k in [k for k, v in _FICHES.items() if v[0] < time.time()]:
             del _FICHES[k]
     return f
+
+
+# ----------------------------------------------------------------------------- équipes, classements, confrontations
+
+_DIVERS = globals().get("_DIVERS") or {}
+
+
+def _api_cache(chemin, duree, base=None):
+    c = _DIVERS.get(chemin)
+    if c and c[0] > time.time():
+        return c[1]
+    if base:
+        data = None
+        for b in (base, base.replace("site.api", "site.web.api")):
+            try:
+                data = _get(f"{b}/{chemin}")
+                break
+            except Exception:
+                continue
+    else:
+        data, _ = _api(chemin)
+    if data is None:
+        return c[1] if c else None
+    _DIVERS[chemin] = (time.time() + duree, data)
+    if len(_DIVERS) > 3000:
+        for k in [k for k, v in _DIVERS.items() if v[0] < time.time()]:
+            del _DIVERS[k]
+    return data
+
+
+def _score(x):
+    if isinstance(x, dict):
+        x = x.get("displayValue", x.get("value"))
+    return _num(x)
+
+
+def _match_simple(ev, slug):
+    """Un match d'un calendrier d'équipe (format un peu différent du tableau des scores)."""
+    try:
+        comp = ev["competitions"][0]
+        eqs = {c["homeAway"]: c for c in comp["competitors"]}
+        dom, ext = eqs["home"], eqs["away"]
+        typ = (comp.get("status") or ev.get("status") or {}).get("type") or {}
+        utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+    except (KeyError, IndexError, ValueError, TypeError):
+        return None
+    fini = typ.get("state") == "post" or typ.get("completed")
+    return {"id": str(ev.get("id")), "slug": ((ev.get("league") or {}).get("slug") or slug), "utc": utc,
+            "etat": typ.get("state", "pre"), "fini": bool(fini),
+            "dom": dom["team"].get("displayName", "?"), "ext": ext["team"].get("displayName", "?"),
+            "id_dom": str(dom["team"].get("id") or dom.get("id")), "id_ext": str(ext["team"].get("id") or ext.get("id")),
+            "logo_dom": (dom["team"].get("logos") or [{}])[0].get("href", "") or dom["team"].get("logo", ""),
+            "logo_ext": (ext["team"].get("logos") or [{}])[0].get("href", "") or ext["team"].get("logo", ""),
+            "bd": _score(dom.get("score")) if fini or typ.get("state") == "in" else None,
+            "be": _score(ext.get("score")) if fini or typ.get("state") == "in" else None,
+            "comp": (ev.get("league") or {}).get("abbreviation") or (ev.get("season") or {}).get("displayName", "")}
+
+
+def saison_courante(d=None):
+    d = d or date.today()
+    return d.year if d.month >= 7 else d.year - 1
+
+
+def calendrier_equipe(slug, tid, saison=None, a_venir=False):
+    params = "&".join(([f"season={saison}"] if saison else []) + (["fixture=true"] if a_venir else []))
+    chemin = f"{slug}/teams/{tid}/schedule" + (f"?{params}" if params else "")
+    data = _api_cache(chemin, 600 if (a_venir or not saison) else 24 * 3600) or {}
+    out = [m for m in (_match_simple(ev, slug) for ev in data.get("events") or []) if m]
+    return out, data.get("team") or {}
+
+
+def equipe(slug, tid):
+    """Fiche d'une équipe : infos, championnat national, derniers résultats et prochains matchs
+    (compétition du match + championnat national de l'équipe)."""
+    info = (_api_cache(f"{slug}/teams/{tid}", 1800) or {}).get("team") or {}
+    pays = str(info.get("slug") or "").split(".")[0]
+    ligue = f"{pays}.1" if pays and f"{pays}.1" in COMPETITIONS else slug
+    slugs = list(dict.fromkeys([ligue, slug]))
+    taches = [(sl, v) for sl in slugs for v in (False, True)]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        lots = list(ex.map(lambda t: calendrier_equipe(t[0], tid, a_venir=t[1])[0], taches))
+    vus, tous = set(), []
+    for m in (x for lot in lots for x in lot):
+        if m["id"] not in vus:
+            vus.add(m["id"])
+            tous.append(m)
+    return {"nom": info.get("displayName", ""), "logo": (info.get("logos") or [{}])[0].get("href", ""),
+            "resume": info.get("standingSummary", ""), "ligue": ligue,
+            "bilan": (((info.get("record") or {}).get("items") or [{}])[0]).get("summary", ""),
+            "resultats": sorted([m for m in tous if m["fini"]], key=lambda m: m["utc"], reverse=True),
+            "programme": sorted([m for m in tous if not m["fini"]], key=lambda m: m["utc"])}
+
+
+def classement(slug):
+    """Classement(s) d'une compétition : liste de groupes (nom, lignes)."""
+    data = _api_cache(f"{slug}/standings", 1800, base="https://site.api.espn.com/apis/v2/sports/soccer") or {}
+    groupes = []
+    for g in data.get("children") or ([data] if data.get("standings") else []):
+        lignes = []
+        for e in (g.get("standings") or {}).get("entries") or []:
+            st_ = {x.get("name"): x.get("value") for x in e.get("stats") or []}
+            t = e.get("team") or {}
+            lignes.append({"rang": _num(st_.get("rank")), "id": str(t.get("id")), "nom": t.get("displayName", "?"),
+                           "logo": (t.get("logos") or [{}])[0].get("href", ""),
+                           "mj": _num(st_.get("gamesPlayed")), "v": _num(st_.get("wins")), "n": _num(st_.get("ties")),
+                           "d": _num(st_.get("losses")), "bp": _num(st_.get("pointsFor")), "bc": _num(st_.get("pointsAgainst")),
+                           "diff": _num(st_.get("pointDifferential")), "pts": _num(st_.get("points")),
+                           "note": ((e.get("note") or {}).get("description") or ""),
+                           "couleur": ((e.get("note") or {}).get("color") or "").replace("##", "#")})
+        lignes.sort(key=lambda l: (l["rang"] or 99))
+        if lignes:
+            groupes.append((g.get("name") or "", lignes))
+    return groupes
+
+
+def confrontations(slug, a, b, n=5):
+    """Derniers matchs entre les équipes a et b dans cette compétition (5 dernières saisons)."""
+    s0 = saison_courante()
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        lots = list(ex.map(lambda sz: calendrier_equipe(slug, a, sz)[0], range(s0, s0 - 5, -1)))
+    vus, out = set(), []
+    for m in (x for lot in lots for x in lot):
+        if m["fini"] and {m["id_dom"], m["id_ext"]} == {str(a), str(b)} and m["id"] not in vus:
+            vus.add(m["id"])
+            out.append(m)
+    return sorted(out, key=lambda m: m["utc"], reverse=True)[:n]
+
+
+def effectif(slug, tid):
+    data = _api_cache(f"{slug}/teams/{tid}/roster", 12 * 3600) or {}
+    out = []
+    for j in data.get("athletes") or []:
+        try:
+            out.append({"nom": j.get("displayName", ""), "num": j.get("jersey", ""),
+                        "poste": (j.get("position") or {}).get("displayName") or (j.get("position") or {}).get("abbreviation", ""),
+                        "age": j.get("age"), "pays": j.get("citizenship") or (j.get("flag") or {}).get("alt", "")})
+        except AttributeError:
+            continue
+    return out

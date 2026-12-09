@@ -301,11 +301,15 @@ def restaurer():
             tok = st.context.cookies.get(COOKIE)
         except Exception:
             tok = None
+        if not tok or tok not in S["d"]:       # repli : identifiant de session gardé dans l'adresse (?s=)
+            tok = st.query_params.get("s") or tok
         if tok:
             with S["verrou"]:
                 e = S["d"].get(tok)
                 if e and time.time() - e["t"] > INACTIVITE_MAX:
                     S["d"].pop(tok, None)
+            if e and e.get("nav") and e["nav"] != _navigateur():
+                e = None                       # adresse copiée sur un autre appareil : on ne reprend pas
             if not e:
                 s["_cookie"] = "effacer"
             elif time.time() - e["t"] > INACTIVITE_MAX:
@@ -355,7 +359,7 @@ def memoriser():
         tok = s.get("sess") or _alea.token_urlsafe(24)
         s["sess"] = tok
         with S["verrou"]:
-            S["d"][tok] = {**_etat(s), "t": maintenant}
+            S["d"][tok] = {**_etat(s), "t": maintenant, "nav": _navigateur()}
             for k in [k for k, e in S["d"].items() if maintenant - e["t"] > 3600]:
                 del S["d"][k]
         if s.get("_cookie") != tok:
@@ -363,8 +367,22 @@ def memoriser():
             s["_cookie_n"] = s.get("_cookie_n", 0) + 1
             if s["_cookie_n"] >= 3:            # écrit sur 3 affichages pour être sûr qu'il est passé
                 s["_cookie"], s["_cookie_n"] = tok, 0
-    elif s.get("_cookie") == "effacer":
-        _ecrire_cookie(None)
+        if st.query_params.get("s") != tok:     # aussi dans l'adresse : une actualisation la conserve
+            st.query_params["s"] = tok
+    else:
+        if "s" in st.query_params:
+            del st.query_params["s"]
+        if s.get("_cookie") == "effacer":
+            _ecrire_cookie(None)
+
+
+def _navigateur():
+    """Empreinte du navigateur (type d'appareil) : une adresse partagée ne reprend pas la session ailleurs."""
+    try:
+        ua = st.context.headers.get("User-Agent") or ""
+    except Exception:
+        ua = ""
+    return hashlib.sha256(ua.encode()).hexdigest()[:16]
 
 
 def _ecrire_cookie(valeur):

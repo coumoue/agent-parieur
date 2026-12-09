@@ -52,6 +52,18 @@ a.dz:hover{border-color:#2E5A4C;background:#1A2736}
 .fm-f{display:flex;align-items:center;gap:8px;font-size:.82rem;padding:3px 0;color:var(--texte)}
 .fm-f i{font-style:normal;font-weight:800;font-size:.72rem;color:#0E1621;border-radius:5px;width:20px;height:20px;display:inline-grid;place-items:center;flex:none}
 .fm-f small{color:var(--doux)}
+a.fm-f{text-decoration:none!important;color:var(--texte)!important;border-bottom:1px solid var(--bord);padding:6px 2px}
+a.fm-f:hover{background:#1A2736}
+a.lien-eq{color:var(--texte)!important;text-decoration:none!important;border-bottom:1px dashed var(--doux)}
+a.lien-eq:hover{color:var(--menthe)!important}
+.cl{font-size:.82rem;margin:4px 0}
+.cl-l{display:grid;grid-template-columns:26px minmax(0,1fr) 28px 24px 24px 24px 38px 32px;gap:4px;align-items:center;padding:5px 6px;
+  border-bottom:1px solid var(--bord);color:var(--texte)}
+.cl-l span{text-align:center}.cl-l b{text-align:center}
+.cl-l .cl-n{text-align:left;display:flex;gap:6px;align-items:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-n img{width:16px;height:16px;object-fit:contain;flex:none}
+.cl-t{color:var(--doux);font-size:.72rem;font-weight:700}
+.cl-moi{background:rgba(46,229,157,.10)}
 </style>"""
 
 
@@ -79,8 +91,8 @@ def _ligne(m, jour):
         tab = m["tab"] or (None, None)
         sc = (f"<div>{m['bd']}{f' <small>({tab[0]})</small>' if tab[0] is not None else ''}</div>"
               f"<div>{m['be']}{f' <small>({tab[1]})</small>' if tab[1] is not None else ''}</div>")
-    lien = f"?match={esc(m['slug'])}~{esc(m['id'])}&jour={jour.isoformat()}"
-    return (f"<a class='dz' href='{lien}' target='_self'><div class='t {cls}'>{t}</div>"
+    go = f"m|{m['slug']}|{m['id']}|{jour.isoformat()}"
+    return (f"<a class='dz' href='#' data-go='{esc(go)}'><div class='t {cls}'>{t}</div>"
             f"<div class='eqs'>{nom('dom')}{nom('ext')}</div><div class='sc {cls}'>{sc}</div></a>")
 
 
@@ -132,28 +144,92 @@ def liste(jour, cle, vivant):
 
 # ----------------------------------------------------------------------------- fiche d'un match
 
-def lire_lien():
-    """Lit le match demandé dans l'adresse (?match=...&jour=...) puis nettoie l'adresse."""
-    qp = st.query_params
-    demande = None
-    if "match" in qp:
-        try:
-            slug, eid = qp["match"].split("~", 1)
-            jour = datetime.fromisoformat(qp.get("jour", "")).date()
-            demande = (slug, eid, jour)
-        except (ValueError, TypeError):
-            pass
-    for k in ("match", "jour"):
-        if k in qp:
-            del qp[k]
-    return demande
+_JS_CLICS = """
+export default function(component) {
+    window.__apGo = component.setTriggerValue;
+    if (!window.__apGoPret) {
+        window.__apGoPret = true;
+        document.addEventListener('click', (e) => {
+            const a = e.target.closest && e.target.closest('[data-go]');
+            if (!a) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (window.__apGo) window.__apGo('go', a.getAttribute('data-go'));
+        }, true);
+    }
+}
+"""
+_clics = globals().get("_clics")
+if _clics is None:
+    try:
+        _clics = st.components.v2.component("agent_parieur.clics", js=_JS_CLICS)
+    except Exception:                           # Streamlit trop ancien
+        _clics = None
 
 
-def ouvrir_fiche(demande):
-    slug, eid, jour = demande
-    m = next((x for x in charger(jour) if x["id"] == eid and x["slug"] == slug), None)
-    if m:
-        _fiche(m)
+def capter():
+    """À appeler à chaque affichage (app.py) : renvoie l'élément touché (match ou équipe) ou None.
+    Les clics sont captés dans la page, sans la recharger : la session et la connexion restent."""
+    if _clics is None:
+        return None
+    try:
+        r = _clics(key="ap_clics", on_go_change=lambda: None)
+        return getattr(r, "go", None)
+    except Exception:
+        return None
+
+
+def ouvrir(go):
+    """Ouvre la fiche demandée : 'm|slug|id|jour' (match) ou 't|slug|id' (équipe)."""
+    try:
+        p = go.split("|")
+        if p[0] == "m":
+            m = trouver(p[1], p[2], datetime.fromisoformat(p[3]).date())
+            if m:
+                _fiche(m)
+            else:
+                st.toast("Détails de ce match indisponibles pour le moment.")
+        elif p[0] == "t":
+            _fiche_equipe(p[1], p[2])
+    except (ValueError, IndexError):
+        return
+
+
+def trouver(slug, eid, jour):
+    """Retrouve un match par son identifiant (quelques requêtes seulement, en cache)."""
+    for d in (jour, jour - timedelta(days=1), jour + timedelta(days=1)):
+        for x in D._telecharger(slug, d):
+            if x["id"] == eid:
+                return dict(x, local=x["utc"].astimezone(TZ))
+    return None
+
+
+def _lien_eq(slug, tid, nom, cls=""):
+    if not tid:
+        return esc(nom)
+    return f"<a href='#' class='lien-eq {cls}' data-go='{esc(f't|{slug}|{tid}')}'>{esc(nom)}</a>"
+
+
+def _lien_m(m):
+    j = m["utc"].astimezone(TZ).date().isoformat()
+    return esc(f"m|{m['slug']}|{m['id']}|{j}")
+
+
+def _ligne_mini(m, tid=None):
+    """Ligne compacte d'un match (forme, confrontations, calendrier d'équipe), cliquable."""
+    d = m["utc"].astimezone(TZ)
+    if m["bd"] is None:
+        sc = f"{d:%H:%M}"
+        res = ""
+    else:
+        sc = f"{m['bd']} - {m['be']}"
+        res = ""
+        if tid:
+            moi, lui = (m["bd"], m["be"]) if m["id_dom"] == str(tid) else (m["be"], m["bd"])
+            r = "W" if moi > lui else ("D" if moi == lui else "L")
+            res = f"<i style='background:{RES[r][1]}'>{RES[r][0]}</i>"
+    return (f"<a href='#' class='fm-f lien' data-go='{_lien_m(m)}'>{res}<span><small>{d:%d/%m/%y} · {esc(m.get('comp', ''))}</small><br>"
+            f"{esc(m['dom'])} <b>{sc}</b> {esc(m['ext'])}</span></a>")
 
 
 @st.dialog("Fiche du match", width="large")
@@ -165,10 +241,13 @@ def _fiche(m):
     if m["tab"]:
         score += f"<small>t.a.b. {m['tab'][0]} - {m['tab'][1]}</small>"
     st.caption(f"{D.nom_competition(m['slug'])} · {jour_long(m['local'])} à {m['local']:%H:%M} (heure d'Abidjan)")
-    st.markdown(f"<div class='fm-tete'><div>{logo('dom')}<div class='n'>{esc(m['dom'])}</div></div>"
+    st.markdown(f"<div class='fm-tete'><div>{logo('dom')}<div class='n'>{_lien_eq(m['slug'], m.get('id_dom'), m['dom'])}</div></div>"
                 f"<div class='fm-score {etat}'>{score}<small>{esc(D.minute(m))}</small></div>"
-                f"<div>{logo('ext')}<div class='n'>{esc(m['ext'])}</div></div></div>", unsafe_allow_html=True)
-    t_res, t_stat, t_comp, t_forme, t_tv = st.tabs(["Résumé", "Statistiques", "Compositions", "Forme", "Où regarder"])
+                f"<div>{logo('ext')}<div class='n'>{_lien_eq(m['slug'], m.get('id_ext'), m['ext'])}</div></div></div>",
+                unsafe_allow_html=True)
+    st.caption("Touche le nom d'une équipe pour ouvrir sa fiche.")
+    t_res, t_stat, t_comp, t_forme, t_h2h, t_cl, t_tv = st.tabs(
+        ["Résumé", "Statistiques", "Compositions", "Forme", "Face-à-face", "Classement", "Où regarder"])
     with t_res:
         evts = f.get("evts") or [{"min": e["min"], "ico": "⚽" if e["type"] == "but" else "🟥",
                                   "txt": e["joueur"] + (f" ({e['note']})" if e["note"] else ""), "cote": e["cote"]}
@@ -237,6 +316,24 @@ def _fiche(m):
                         for e in forme.get(c, [])) or "<small>Non disponible</small>", unsafe_allow_html=True)
         else:
             st.caption("Forme des équipes non disponible pour ce match.")
+    with t_h2h:
+        if m.get("id_dom") and m.get("id_ext"):
+            with st.spinner("Recherche des confrontations..."):
+                h2h = D.confrontations(m["slug"], m["id_dom"], m["id_ext"])
+            if h2h:
+                v = {"dom": 0, "nul": 0, "ext": 0}
+                for x in h2h:
+                    a, b = (x["bd"], x["be"]) if x["id_dom"] == m["id_dom"] else (x["be"], x["bd"])
+                    v["dom" if a > b else ("nul" if a == b else "ext")] += 1
+                st.markdown(f"<div class='perf'><div><b>{v['dom']}</b>victoire(s) {esc(m['dom'])}</div><div><b>{v['nul']}</b>nul(s)</div>"
+                            f"<div><b>{v['ext']}</b>victoire(s) {esc(m['ext'])}</div></div>", unsafe_allow_html=True)
+                st.markdown("".join(_ligne_mini(x, m["id_dom"]) for x in h2h), unsafe_allow_html=True)
+                st.caption(f"{len(h2h)} dernière(s) confrontation(s) dans cette compétition (5 dernières saisons). "
+                           f"Résultat V/N/D vu du côté de {m['dom']}.")
+            else:
+                st.caption("Aucune confrontation récente trouvée entre ces deux équipes dans cette compétition.")
+    with t_cl:
+        _tableau(m["slug"], {m.get("id_dom"), m.get("id_ext")})
     with t_tv:
         tv = D.diffuseurs(m["slug"])
         if tv:
@@ -247,6 +344,89 @@ def _fiche(m):
                    "Les droits changent souvent : vérifie le programme du diffuseur.")
     if m["etat"] == "in":
         st.button("Actualiser", icon=":material/refresh:", key="fm_maj")
+
+
+def _tableau(slug, surligner=()):
+    groupes = D.classement(slug)
+    if not groupes:
+        st.caption("Pas de classement pour cette compétition (coupe à élimination directe ou données indisponibles).")
+        return
+    for nom, lignes in groupes:
+        if len(groupes) > 1 and nom:
+            st.markdown(f"**{nom}**")
+        h = ["<div class='cl'><div class='cl-l cl-t'><span>#</span><span>Équipe</span><span>MJ</span><span>V</span>"
+             "<span>N</span><span>D</span><span>Diff</span><span>Pts</span></div>"]
+        for l in lignes:
+            fond = " cl-moi" if l["id"] in surligner else ""
+            bord = f"border-left:3px solid {l['couleur']}" if l["couleur"].startswith("#") else "border-left:3px solid transparent"
+            img = f"<img src='{esc(l['logo'])}' alt=''>" if l["logo"] else ""
+            h.append(f"<div class='cl-l{fond}' style='{bord}' title='{esc(l['note'])}'><span>{l['rang'] or ''}</span>"
+                     f"<span class='cl-n'>{img}{_lien_eq(slug, l['id'], l['nom'])}</span><span>{l['mj'] or 0}</span>"
+                     f"<span>{l['v'] or 0}</span><span>{l['n'] or 0}</span><span>{l['d'] or 0}</span>"
+                     f"<span>{(l['diff'] or 0):+d}</span><b>{l['pts'] or 0}</b></div>")
+        st.markdown("".join(h) + "</div>", unsafe_allow_html=True)
+    notes = {}
+    for _, lignes in groupes:
+        for l in lignes:
+            if l["note"] and l["couleur"].startswith("#"):
+                notes.setdefault(l["note"], l["couleur"])
+    if notes:
+        st.markdown("<div class='legende'>" + "".join(f"<span><i style='background:{c}'></i>{esc(n)}</span>"
+                                                     for n, c in notes.items()) + "</div>", unsafe_allow_html=True)
+
+
+@st.dialog("Fiche de l'équipe", width="large")
+def _fiche_equipe(slug, tid):
+    with st.spinner("Chargement de l'équipe..."):
+        e = D.equipe(slug, tid)
+    logo = f"<img src='{esc(e['logo'])}' alt='' style='width:56px;height:56px;object-fit:contain'>" if e["logo"] else ""
+    st.markdown(f"<div style='display:flex;gap:14px;align-items:center;margin-bottom:6px'>{logo}<div>"
+                f"<div style='font-size:1.3rem;font-weight:800;color:var(--texte)'>{esc(e['nom'] or 'Équipe')}</div>"
+                f"<div style='color:var(--doux);font-size:.85rem'>{esc(D.nom_competition(e['ligue']))}"
+                f"{' · ' + esc(traduire_rang(e['resume'])) if e['resume'] else ''}"
+                f"{' · bilan ' + esc(e['bilan']) + ' (V-N-D)' if e['bilan'] else ''}</div></div></div>",
+                unsafe_allow_html=True)
+    t_res, t_prog, t_cl, t_eff = st.tabs(["Résultats", "Programme", "Classement", "Effectif"])
+    with t_res:
+        r = e["resultats"][:10]
+        if r:
+            forme = "".join(_res_badge(m, tid) for m in r[:5])
+            st.markdown(f"<div class='fm-f'>Forme (5 derniers) : {forme}</div>", unsafe_allow_html=True)
+            st.markdown("".join(_ligne_mini(m, tid) for m in r), unsafe_allow_html=True)
+        else:
+            st.caption("Pas de résultat disponible cette saison dans cette compétition.")
+    with t_prog:
+        p = e["programme"][:10]
+        if p:
+            st.markdown("".join(_ligne_mini(m) for m in p), unsafe_allow_html=True)
+        else:
+            st.caption("Pas de match à venir publié.")
+    with t_cl:
+        _tableau(e["ligue"], {str(tid)})
+    with t_eff:
+        joueurs = D.effectif(e["ligue"], tid)
+        if joueurs:
+            st.dataframe([{"N°": j["num"], "Joueur": j["nom"], "Poste": POSTES.get(j["poste"], j["poste"]),
+                           "Âge": j["age"], "Nationalité": j["pays"]} for j in joueurs],
+                         hide_index=True, width="stretch")
+        else:
+            st.caption("Effectif non disponible.")
+    st.caption("Touche un match pour voir sa fiche, ou une équipe du classement pour ouvrir la sienne.")
+
+
+POSTES = {"Goalkeeper": "Gardien", "Defender": "Défenseur", "Midfielder": "Milieu", "Forward": "Attaquant"}
+
+
+def traduire_rang(t):
+    """'1st in English Premier League' -> '1er en English Premier League'."""
+    import re
+    return re.sub(r"^(\d+)(st|nd|rd|th) in ", lambda x: f"{x.group(1)}{'er' if x.group(1) == '1' else 'e'} en ", t)
+
+
+def _res_badge(m, tid):
+    moi, lui = (m["bd"], m["be"]) if m["id_dom"] == str(tid) else (m["be"], m["bd"])
+    r = "W" if moi > lui else ("D" if moi == lui else "L")
+    return f"<i style='background:{RES[r][1]}'>{RES[r][0]}</i>"
 
 
 def bloc_tv():
