@@ -74,25 +74,42 @@ def badge_fiab(code, fiab):
     return f"<span class='fiab' title='Taux de réussite réel de ce type de pari'>🛡 {f:.0%}</span>"
 
 
+def _go_m(m):
+    """Attribut de clic d'un match : ouvre sa fiche (statistiques, compositions...) sans recharger la page."""
+    if not (m.get("div") and m.get("date")):
+        return ""
+    v = "|".join(["p", m["div"], m["date"].isoformat(), m["dom"], m["ext"]])
+    return ' data-go="' + esc(v) + '"'
+
+
+def nom_eq(m, cote):
+    """Nom d'équipe cliquable (ouvre la fiche de l'équipe)."""
+    if not m.get("div"):
+        return esc(m[cote])
+    v = "|".join(["q", m["div"], m[cote]])
+    return "<span class='eq-go' data-go=\"" + esc(v) + "\">" + esc(m[cote]) + "</span>"
+
+
 def ligne_match(m, mp, fiab=None, score=None, ok=None, verrou=False):
-    """Une ligne de match : heure, équipes, pari conseillé, confiance, fiabilité et cote."""
+    """Une ligne de match : heure, équipes, pari conseillé, confiance, fiabilité et cote.
+    Toucher la ligne ouvre la fiche du match, toucher un nom d'équipe ouvre la fiche de l'équipe."""
     fiab = fiab or {}
     if verrou:
-        return (f"<div class='lm' style='--c:#5B6E84'><div class='h'>{ap.heure_locale(m['date'], m['heure'])}<small>GMT</small></div>"
-                f"<div class='eq'><div>{esc(m['dom'])}</div><div>{esc(m['ext'])}</div></div>"
+        return (f"<div class='lm' style='--c:#5B6E84'{_go_m(m)}><div class='h'>{ap.heure_locale(m['date'], m['heure'])}<small>GMT</small></div>"
+                f"<div class='eq'><div>{nom_eq(m, 'dom')}</div><div>{nom_eq(m, 'ext')}</div></div>"
                 f"<div class='pr'><b>🔒 Pronostic Premium</b><span class='prem'>PREMIUM</span></div></div>")
     n = niveau(mp["p"]) if mp["code"] != "SCORE" else "moyen"
     if score:
         sd, se = score
-        eqs = (f"<div>{esc(m['dom'])}<span class='sc'>{sd}</span></div>"
-               f"<div>{esc(m['ext'])}<span class='sc'>{se}</span></div>")
+        eqs = (f"<div>{nom_eq(m, 'dom')}<span class='sc'>{sd}</span></div>"
+               f"<div>{nom_eq(m, 'ext')}<span class='sc'>{se}</span></div>")
         haut = f"{m['date']:%d/%m}<small>terminé</small>"
     else:
-        eqs = f"<div>{esc(m['dom'])}</div><div>{esc(m['ext'])}</div>"
+        eqs = f"<div>{nom_eq(m, 'dom')}</div><div>{nom_eq(m, 'ext')}</div>"
         haut = f"{ap.heure_locale(m['date'], m['heure'])}<small>GMT</small>"
     res = "" if ok is None else f"<span class='res {'ok' if ok else 'ko'}'>{'✓' if ok else '✗'}</span>"
     cote = f"<span class='mini-cote'>{mp['cote']:.2f}</span>" if mp.get("cote") else ""
-    return (f"<div class='lm' style='--c:{COUL[n]}'><div class='h'>{haut}</div><div class='eq'>{eqs}</div>"
+    return (f"<div class='lm' style='--c:{COUL[n]}'{_go_m(m)}><div class='h'>{haut}</div><div class='eq'>{eqs}</div>"
             f"<div class='pr'><b>{esc(libelle(mp))}</b><span class='conf {n}'>{mp['p']:.0%}</span>"
             f"{badge_fiab(mp['code'], fiab)}{cote}{res}</div></div>")
 

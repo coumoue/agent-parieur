@@ -45,10 +45,10 @@ if S["choix"]:
     st.subheader("Aperçu des pronostics à venir")
     for c in S["choix"]:
         m = c["match"]
-        st.markdown(f"""<div class="carte"><div class="haut"><span>{ap.jour(m['date'])} · {ap.heure_locale(m['date'], m['heure'])} GMT</span>
+        st.markdown(f"""<div class="carte"{K._go_m(m)}><div class="haut"><span>{ap.jour(m['date'])} · {ap.heure_locale(m['date'], m['heure'])} GMT</span>
 <span class="badge">{esc(ligue(m['div'], False))}</span></div>
 <div class="corps"><div class="anneau" style="--p:{c['p']*100:.0f}"><span>{c['p']:.0%}</span></div>
-<div class="equipes">{esc(m['dom'])}<br>{esc(m['ext'])}</div>
+<div class="equipes">{K.nom_eq(m, 'dom')}<br>{K.nom_eq(m, 'ext')}</div>
 <div class="cote"><small>cote</small><b>{c['cote']:.2f}</b></div></div>
 <div class="pari">{esc(M.MARCHES[c['code']]['nom'])}</div></div>""", unsafe_allow_html=True)
     st.page_link("vues/pronostics.py", label="Tous les pronostics du jour", icon=":material/arrow_forward:")
