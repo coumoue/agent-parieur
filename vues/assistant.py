@@ -32,7 +32,8 @@ def cle_api():
 CLE = cle_api() if CFG.IA_ACTIVE else None
 st.title("Assistant")
 st.caption(("Mode IA : je comprends les demandes libres et je m'appuie sur les pronostics et l'autocritique de l'appli."
-            if CLE else "Je comprends les demandes courantes : type de pari, nombre de matchs, jour et heure.")
+            if CLE else "Donne ta demande exacte (type de pari, nombre de matchs, jour, heure, championnat, équipe, cote visée, "
+            "mise) : je la respecte, ou je te dis pourquoi c'est impossible avec la meilleure alternative.")
            + f" {len(ctx['matchs'])} matchs à venir analysés.")
 
 s = st.session_state
@@ -43,11 +44,13 @@ s.setdefault("prefs", {})
 
 if not s.chat:
     s.chat.append({"role": "assistant", "content":
-                   "Bonjour ! Demande-moi un combiné, par exemple : « 4 matchs plus de 2,5 buts demain après 18h », "
-                   "« 3 matchs double chance ce week-end, plutôt sûrs », « les mêmes paris mais d'autres matchs » "
-                   "ou « qu'as-tu appris de tes erreurs ? »."})
+                   "Bonjour ! Dis-moi exactement ce que tu veux, par exemple : « 4 matchs plus de 2,5 buts demain après 18h », "
+                   "« 3 matchs les deux équipes marquent en Premier League ce week-end », « combiné de 4 matchs cote 10 "
+                   "samedi », « 2 matchs over 1,5 et 2 matchs double chance aujourd'hui » ou « 4 matchs dont le PSG gagne ». "
+                   "Si ta demande n'est pas possible, je te dis pourquoi et je te propose ce qui s'en rapproche le plus."})
 
 exemples = ["5 matchs plus de 2,5 buts aujourd'hui", "3 matchs les deux équipes marquent demain",
+            "Combiné de 4 matchs cote 10 ce week-end", "Quels matchs ce soir ?",
             "Meilleur pari de chaque match, 4 matchs", "Les mêmes paris mais d'autres matchs", "Qu'as-tu appris ?"]
 choix = st.pills("Idées", exemples, selection_mode="single", label_visibility="collapsed", key=f"pill_{len(s.chat)}")
 
