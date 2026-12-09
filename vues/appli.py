@@ -131,7 +131,7 @@ if fin_periode <= debut_periode:
 jours = max(1, (fin_date - maintenant.date()).days + 1)
 
 with st.spinner("Vérification de mes pronostics passés et analyse des matchs à venir..."):
-    top_divs = tuple(r["div"] for r in classement(ap.code_saison())[:top])
+    top_divs = tuple(ap.divs_suivis(classement(ap.code_saison()), top))
     C = critique(top_divs)
     A = analyse(top, jours, json.dumps(C["reglages"], sort_keys=True))
 matchs = [m for m in A["matchs"] if debut_periode <= ap.coup_envoi_local(m["date"], m["heure"]) <= fin_periode]
@@ -344,7 +344,8 @@ with t_mes:
 
 import theme
 theme.bandeau_18()
-st.caption("Données : football-data.co.uk, mises à jour deux fois par semaine. Heures en GMT (Abidjan). Cotes réelles "
+st.caption("Données : football-data.co.uk (championnats, mises à jour deux fois par semaine) et ESPN "
+           "(Ligue des champions, Europa League). Heures en GMT (Abidjan). Cotes réelles "
            "pour 1X2 et plus/moins de 2,5 buts ; les autres sont estimées à partir de mes probabilités. Outil d'analyse, "
            "aucune garantie de gain. Paris réservés aux majeurs, dans le respect de la loi de ton pays.")
 

@@ -16,7 +16,7 @@ if not acces.premium():
 AS = __import__("importlib").reload(AS)
 
 with st.spinner("Je prépare les pronostics du moment..."):
-    top_divs = tuple(r["div"] for r in classement(ap.code_saison())[:12])
+    top_divs = tuple(ap.divs_suivis(classement(ap.code_saison()), 12))
     C = critique(top_divs)
     A = analyse(12, 10, json.dumps(C["reglages"], sort_keys=True))
 ctx = {"matchs": [m for m in A["matchs"] if not ap.deja_commence(m)], "critique": C, "nom_app": CFG.NOM_APP}

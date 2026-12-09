@@ -7,7 +7,7 @@ from services import ap, M, critique, analyse, classement, esc, ligue
 import json
 
 with st.spinner("Chargement..."):
-    top_divs = tuple(r["div"] for r in classement(ap.code_saison())[:12])
+    top_divs = tuple(ap.divs_suivis(classement(ap.code_saison()), 12))
     C = critique(top_divs)
     A = analyse(12, 4, json.dumps(C["reglages"], sort_keys=True))
 matchs = [m for m in A["matchs"] if not ap.deja_commence(m)]
