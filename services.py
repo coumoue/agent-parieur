@@ -21,7 +21,7 @@ def _version_donnees():
 
 # Les résultats en cache ne dépendent pas de la liste des championnats : quand elle change
 # (ex. ajout des coupes d'Europe), on vide le cache pour ne pas afficher l'ancienne liste.
-_sig = ",".join(sorted(ap.CHAMPIONNATS))
+_sig = ",".join(sorted(ap.CHAMPIONNATS)) + getattr(ap, "VERSION_DONNEES", "")
 if _version_donnees()["v"] != _sig:
     st.cache_data.clear()
     _version_donnees()["v"] = _sig
