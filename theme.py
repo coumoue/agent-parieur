@@ -132,4 +132,4 @@ def css_pages():
 def bandeau_18():
     st.markdown("<div class='alerte18'><b>18+</b> · Les paris sportifs comportent des risques : endettement, "
                 "isolement, dépendance. Ne mise que ce que tu peux te permettre de perdre. Aucun pronostic n'est garanti. "
-                "Besoin d'aide ? Consulte la page Jeu responsable.</div>", unsafe_allow_html=True)
+                "Besoin d'aide ? Consulte la rubrique Jeu responsable de la page Infos.</div>", unsafe_allow_html=True)

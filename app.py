@@ -16,6 +16,7 @@ importlib.reload(services)
 
 st.set_page_config(page_title=CFG.NOM_APP, page_icon="⚽", layout="centered", initial_sidebar_state="collapsed")
 theme.appliquer()
+services.prechauffer()
 theme.css_pages()
 
 acces.restaurer()      # reprend la connexion après une actualisation (moins de 5 min d'inactivité)
@@ -53,23 +54,15 @@ _presence()
 
 pages = {
     "": [st.Page("vues/accueil.py", title="Accueil", icon=":material/home:", url_path="accueil", default=True),
-         st.Page("vues/direct.py", title="En direct", icon=":material/live_tv:", url_path="direct"),
-         st.Page("vues/calendrier.py", title="Calendrier", icon=":material/calendar_month:", url_path="calendrier"),
+         st.Page("vues/matchs.py", title="Matchs", icon=":material/live_tv:", url_path="matchs"),
          st.Page("vues/pronostics.py", title="Pronostics", icon=":material/sports_soccer:", url_path="pronostics"),
          st.Page("vues/tickets.py", title="Tickets", icon=":material/confirmation_number:", url_path="tickets"),
          st.Page("vues/resultats.py", title="Résultats", icon=":material/task_alt:", url_path="resultats"),
          st.Page("vues/classements.py", title="Classements", icon=":material/leaderboard:", url_path="classements"),
-         st.Page("vues/favoris.py", title="Favoris", icon=":material/star:", url_path="favoris"),
          st.Page("vues/assistant.py", title="Assistant", icon=":material/chat:", url_path="assistant"),
-         st.Page("vues/tarifs.py", title="Premium", icon=":material/workspace_premium:", url_path="premium"),
-         st.Page("vues/activer.py", title="Mon accès",
-                 icon=":material/key:", url_path="acces")],
+         st.Page("vues/tarifs.py", title="Premium", icon=":material/workspace_premium:", url_path="premium")],
     "Plus": [st.Page("vues/appli.py", title="Créer un combiné", icon=":material/tune:", url_path="combine"),
-             st.Page("vues/faq.py", title="FAQ", icon=":material/help:", url_path="faq"),
-             st.Page("vues/jeu_responsable.py", title="Jeu responsable", icon=":material/health_and_safety:", url_path="jeu-responsable"),
-             st.Page("vues/contact.py", title="Contact", icon=":material/mail:", url_path="contact"),
-             st.Page("vues/legal.py", title="Mentions légales et CGU", icon=":material/gavel:", url_path="mentions-legales"),
-             st.Page("vues/confidentialite.py", title="Confidentialité", icon=":material/lock:", url_path="confidentialite")],
+             st.Page("vues/infos.py", title="Infos", icon=":material/info:", url_path="infos")],
 }
 if acces.admin():
     pages["Admin"] = [st.Page("vues/admin.py", title="Codes d'accès", icon=":material/admin_panel_settings:", url_path="admin")]

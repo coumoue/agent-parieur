@@ -97,11 +97,32 @@ def _ligne(m, jour):
 
 
 def liste(jour, cle, vivant):
-    """Filtres + liste des matchs du jour groupés par compétition (s'actualise toute seule si `vivant`)."""
+    """Filtres + liste des matchs du jour groupés par compétition (s'actualise toute seule si `vivant`).
+    Si le jour n'est pas encore en mémoire, les grandes compétitions s'affichent d'abord, les autres ensuite."""
     def _afficher():
-        with st.spinner("Chargement des matchs de toutes les compétitions..."):
+        opts = {"Tous": None, "En direct": "in", "Terminés": "post", "À venir": "pre"}
+        c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
+        f = c1.segmented_control("Filtre", list(opts), default="Tous", label_visibility="collapsed",
+                                 key=f"{cle}_f") or "Tous"
+        q = c2.text_input("Rechercher", placeholder="Équipe ou compétition", label_visibility="collapsed",
+                          key=f"{cle}_q")
+        zone = st.empty()
+        if not D.en_cache(jour, FUSEAU):
+            with zone.container():
+                with st.spinner("Chargement des grandes compétitions..."):
+                    ms = D.matchs_du_jour(jour, FUSEAU, list(D.PRINCIPALES))
+                _rendu(ms, opts[f], q, partiel=True)
+            with st.spinner("Chargement des autres compétitions..."):
+                ms = charger(jour)
+        else:
             ms = charger(jour)
+        with zone.container():
+            _rendu(ms, opts[f], q)
+
+    def _rendu(ms, etat, q, partiel=False):
         if not ms:
+            if partiel:
+                return
             if D.ETAT["erreurs"] and len(D.ETAT["erreurs"]) >= len(D.COMPETITIONS) // 2:
                 st.warning("Le service des scores ne répond pas pour le moment. Réessaie dans quelques minutes.")
             else:
@@ -110,13 +131,7 @@ def liste(jour, cle, vivant):
         n_live = sum(m["etat"] == "in" for m in ms)
         n_fin = sum(m["etat"] == "post" for m in ms)
         n_av = sum(m["etat"] == "pre" for m in ms)
-        opts = {"Tous": None, "En direct": "in", "Terminés": "post", "À venir": "pre"}
-        c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
-        f = c1.segmented_control("Filtre", list(opts), default="Tous", label_visibility="collapsed",
-                                 key=f"{cle}_f") or "Tous"
-        q = c2.text_input("Rechercher", placeholder="Équipe ou compétition", label_visibility="collapsed",
-                          key=f"{cle}_q")
-        vus = [m for m in ms if (opts[f] is None or m["etat"] == opts[f])
+        vus = [m for m in ms if (etat is None or m["etat"] == etat)
                and (not q or q.lower() in (m["dom"] + " " + m["ext"] + " " + D.nom_competition(m["slug"])).lower())]
         maj = datetime.now(TZ)
         st.markdown(f"<div class='dz-tete'><span><b>{jour_long(jour)}</b> · {len(ms)} matchs · {n_fin} terminés · "
@@ -124,13 +139,13 @@ def liste(jour, cle, vivant):
                     + (f"<span class='dz-live'><span class='dz-point'></span>{n_live} en cours</span>" if n_live else "")
                     + f"<span>Mis à jour à {maj:%H:%M:%S}{' · actualisation auto' if vivant else ''}</span></div>",
                     unsafe_allow_html=True)
-        st.caption("Touche un match pour voir sa fiche : statistiques, buts, compositions, forme des équipes.")
+        st.caption("Touche un match pour voir sa fiche : statistiques, buts, compositions, forme, face-à-face.")
         if not vus:
             st.caption("Aucun match pour ce filtre.")
         for i, slug in enumerate(dict.fromkeys(m["slug"] for m in vus)):
             lot = [m for m in vus if m["slug"] == slug]
             live = sum(m["etat"] == "in" for m in lot)
-            ouvert = " open" if (i < 25 or live or q or opts[f]) else ""
+            ouvert = " open" if (i < 25 or live or q or etat) else ""
             st.markdown(f"<details class='dz-grp'{ouvert}><summary>{esc(D.nom_competition(slug))}<span>"
                         + (f"<span class='dz-live'>{live} en direct</span> · " if live else "")
                         + f"{len(lot)} match(s) ▾</span></summary>" + "".join(_ligne(m, jour) for m in lot)

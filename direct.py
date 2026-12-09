@@ -248,17 +248,30 @@ def _lire(slug, data):
     return out
 
 
-def matchs_du_jour(jour, fuseau="Africa/Abidjan"):
-    """Tous les matchs suivis qui ont lieu le jour `jour` (date locale du fuseau donné)."""
+def _taches(jour, fuseau, slugs=None):
     tz = ZoneInfo(fuseau)
-    # ESPN range les matchs par jour à l'heure de New York. Le jour local peut donc chevaucher deux jours
-    # ESPN : on prend tout le jour principal, et l'autre jour seulement pour les compétitions qui jouent tard
-    # (Amériques, sélections). Puis on ne garde que les matchs du jour local.
     ny = ZoneInfo("America/New_York")
     debut = datetime.combine(jour, datetime.min.time(), tz)
     jours_espn = {(debut + timedelta(hours=h)).astimezone(ny).date() for h in (0, 12, 23.99)}
     principal = (debut + timedelta(hours=12)).astimezone(ny).date()
-    taches = [(s, j) for j in sorted(jours_espn) for s in COMPETITIONS if j == principal or s in TARDIFS]
+    return [(s, j) for j in sorted(jours_espn) for s in (slugs or COMPETITIONS) if j == principal or s in TARDIFS]
+
+
+def en_cache(jour, fuseau="Africa/Abidjan"):
+    """Vrai si toutes les compétitions de ce jour sont déjà en mémoire (affichage immédiat)."""
+    t = time.time()
+    return all((c := _CACHE.get(k)) and c[0] > t for k in _taches(jour, fuseau))
+
+
+def matchs_du_jour(jour, fuseau="Africa/Abidjan", slugs=None):
+    """Tous les matchs suivis qui ont lieu le jour `jour` (date locale du fuseau donné).
+    `slugs` : limiter à certaines compétitions (ex. PRINCIPALES pour un premier affichage rapide)."""
+    tz = ZoneInfo(fuseau)
+    # ESPN range les matchs par jour à l'heure de New York. Le jour local peut donc chevaucher deux jours
+    # ESPN : on prend tout le jour principal, et l'autre jour seulement pour les compétitions qui jouent tard
+    # (Amériques, sélections). Puis on ne garde que les matchs du jour local.
+    tz = ZoneInfo(fuseau)
+    taches = _taches(jour, fuseau, slugs)
     with ThreadPoolExecutor(max_workers=24) as ex:
         lots = list(ex.map(lambda t: _telecharger(*t), taches))
     vus, out = set(), []

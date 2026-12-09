@@ -1,4 +1,4 @@
-"""Page Premium : offres et paiement par Wave."""
+"""Page Premium : mon accès (code d'activation), offres et paiement par Wave."""
 from urllib.parse import quote
 
 import streamlit as st
@@ -8,7 +8,33 @@ import config_app as CFG
 import theme
 from services import esc
 
-st.title("Gratuit ou Premium")
+st.title("Premium")
+
+# --- Mon accès : état du Premium ou saisie du code
+if acces.premium() and not acces.admin():
+    fin = st.session_state["fin_premium"]
+    st.markdown(f"<div class='vedette-tip'><h4>Premium actif <span class=prem>PREMIUM</span></h4>"
+                f"<div style='color:#B8C7D6'>Valable jusqu'au <b>{fin:%d/%m/%Y}</b> "
+                f"({acces.jours_restants()} jour(s) restant(s)). Ensuite, ton accès repasse en mode gratuit.</div></div>",
+                unsafe_allow_html=True)
+    st.caption("Tu restes connecté sur cet appareil, même si tu actualises la page. Après 5 minutes sans connexion "
+               "ni action, il faudra remettre ton code. Ton accès ne fonctionne que sur un appareil à la fois.")
+else:
+    with st.form("activation", clear_on_submit=True):
+        st.markdown("**J'ai un code**" if not acces.admin() else "**Code ou mot de passe**")
+        code = st.text_input("Code d'activation", placeholder="XXXX-XXXX-XXXX-XXXX", type="password",
+                             label_visibility="collapsed")
+        ok = st.form_submit_button("Activer", type="primary", width="stretch")
+    if ok and code.strip():
+        reussi, msg = acces.activer(code)
+        (st.success if reussi else st.error)(msg)
+        if reussi:
+            st.rerun()
+    if not acces.admin():
+        st.caption("Tu utilises le mode gratuit. Ton code personnel débloque le Premium pendant 30 jours ; chaque code "
+                   "ne sert qu'à une personne.")
+
+st.subheader("Gratuit ou Premium")
 html = "<div class='offres'>"
 for o in CFG.OFFRES:
     html += (f"<div class='offre{' vedette' if o.get('vedette') else ''}'>"
@@ -75,10 +101,8 @@ if envoye:
         st.caption("Joins la capture d'écran du reçu Wave dans la conversation WhatsApp.")
 
 st.markdown("**3. Active ton Premium**")
-st.write("Après vérification du paiement, tu reçois ton code personnel par message. Entre-le dans « Mon accès » : "
+st.write("Après vérification du paiement, tu reçois ton code personnel par message. Entre-le en haut de cette page : "
          "le Premium est actif pendant 30 jours, puis l'appli repasse en mode gratuit.")
-if not acces.premium():
-    st.page_link("vues/activer.py", label="J'ai déjà un code", icon=":material/key:")
 st.caption("Un abonnement donne accès à des analyses statistiques. Il ne garantit aucun gain et ne constitue pas un "
            "conseil financier. Aucune mise n'est prise par ce service. Aucun prélèvement automatique.")
 theme.bandeau_18()

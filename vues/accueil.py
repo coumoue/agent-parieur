@@ -1,23 +1,20 @@
 """Page d'accueil."""
 import streamlit as st
 
+import composants as K
 import config_app as CFG
+import direct as D
 import theme
-from services import ap, M, critique, analyse, classement, esc, ligue
-import json
+from services import ap, M, esc, ligue
 
-with st.spinner("Chargement..."):
-    top_divs = tuple(ap.divs_suivis(classement(ap.code_saison()), 12))
-    C = critique(top_divs)
-    A = analyse(12, 4, json.dumps(C["reglages"], sort_keys=True))
-matchs = [m for m in A["matchs"] if not ap.deja_commence(m)]
+# La page s'affiche d'abord sans attendre les calculs ; les pronostics arrivent ensuite (souvent déjà en cache).
 
 st.markdown(f"""<div class="land"><div class="terrain"></div>
 <h1>Des pronostics foot qui apprennent de leurs erreurs</h1>
 <p>{esc(CFG.NOM_APP)} analyse {len(ap.CHAMPIONNATS)} championnats, estime {len(M.MARCHES)} types de paris pour chaque match
 et compose tes combinés sur mesure. Chaque jour, il revérifie ses anciens pronostics et se corrige.</p>
 <div class="chiffres"><div><b>{len(M.MARCHES)}</b>types de paris</div><div><b>{len(ap.CHAMPIONNATS)}</b>championnats suivis</div>
-<div><b>{C['n']:,}</b>matchs revérifiés</div><div><b>{len(matchs)}</b>matchs analysés à venir</div></div></div>""".replace(",", " "),
+<div><b>{len(D.COMPETITIONS)}</b>compétitions en direct</div><div><b>24 h/24</b>autocritique</div></div></div>""",
             unsafe_allow_html=True)
 c1, c2 = st.columns(2)
 c1.page_link("vues/pronostics.py", label="Pronostics du jour", icon=":material/sports_soccer:", width="stretch")
@@ -25,7 +22,7 @@ c2.page_link("vues/tickets.py", label="Tickets et pari du jour", icon=":material
 c3, c4 = st.columns(2)
 c3.page_link("vues/resultats.py", label="Résultats vérifiés", icon=":material/task_alt:", width="stretch")
 c4.page_link("vues/classements.py", label="Classements", icon=":material/leaderboard:", width="stretch")
-st.page_link("vues/direct.py", label="Matchs du jour et scores en direct", icon=":material/live_tv:", width="stretch")
+st.page_link("vues/matchs.py", label="Matchs du jour et scores en direct", icon=":material/live_tv:", width="stretch")
 
 st.subheader("Pourquoi c'est différent")
 st.markdown("""<div class="atouts">
@@ -39,7 +36,10 @@ Les erreurs servent à corriger les suivants.</span></div>
 réussite réel de son type de pari, vérifié sur les vrais scores. Points faibles affichés, rien de caché.</span></div>
 </div>""", unsafe_allow_html=True)
 
-# Aperçu : 3 pronostics les plus sûrs à venir
+# Aperçu : 3 pronostics les plus sûrs à venir (mêmes calculs en cache que la page Pronostics)
+with st.spinner("Chargement des pronostics..."):
+    C, A, matchs, _ = K.contexte()
+matchs = [m for m in matchs if (m["date"] - ap.maintenant_uk().date()).days <= 4]
 S = M.selectionner(matchs, M.MEILLEUR, 3, "securite", 0.65, 1.25, fiabilite=C.get("fiabilite"))
 if S["choix"]:
     st.subheader("Aperçu des pronostics à venir")
