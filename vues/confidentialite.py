@@ -15,6 +15,10 @@ Lors de l'ouverture des abonnements, nous collecterons uniquement ce qui est né
 téléphone, et l'état de ton abonnement. Les paiements seront traités par un prestataire agréé : nous ne verrons jamais
 tes codes de paiement.
 
+**Cookie de connexion.** Pour que tu restes connecté quand tu actualises la page, ton navigateur garde un petit
+cookie technique (un identifiant aléatoire, sans aucune donnée personnelle). Il ne sert à rien d'autre : pas de
+publicité, pas de suivi. La session qu'il désigne expire après 5 minutes sans connexion.
+
 **Utilisation.** Ces données servent uniquement à fournir le service, gérer ton abonnement et te contacter à ce sujet.
 Elles ne sont ni vendues ni louées.
 
