@@ -54,7 +54,7 @@ COUPES = {
 CHAMPIONNATS.update({code: nom for code, (nom, _) in COUPES.items()})
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 ESPN_SECOURS = "https://site.web.api.espn.com/apis/site/v2/sports/soccer"  # même API, autre adresse
-VERSION_DONNEES = "coupes-4"  # à changer pour vider le cache de l'appli après une correction des données
+VERSION_DONNEES = "historique-tickets-1"  # à changer pour vider le cache de l'appli après une correction des données
 ESPN_ETAT = {"panne_jusqua": 0.0, "erreur": None}  # si ESPN ne répond pas, on n'insiste pas 10 min
 
 

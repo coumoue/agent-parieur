@@ -30,37 +30,6 @@ j = st.segmented_control("Jour", jours, default=jours[0], format_func=ap.jour, l
 du_jour = [m for m in matchs if m["date"] == j]
 
 
-def options(m, cote_min, cote_max):
-    out = []
-    for c in M.MARCHES:
-        if c in mauvais:
-            continue
-        cote, reelle = m["cotes"][c]
-        if cote_min <= cote <= cote_max:
-            out.append({"code": c, "p": m["p"][c], "cote": cote, "reelle": reelle})
-    return out
-
-
-def ticket_cible(liste, cible, cote_min, cote_max, p_min, max_matchs, exclus=()):
-    cands = []
-    for m in liste:
-        if (m["dom"], m["ext"]) in exclus:
-            continue
-        ops = [o for o in options(m, cote_min, cote_max) if o["p"] >= p_min]
-        if ops:
-            best = max(ops, key=lambda o: o["p"] * (1 + 0.15 * (fiab.get(o["code"]) or 0.6)))
-            cands.append((m, best))
-    cands.sort(key=lambda x: -x[1]["p"])
-    choix, equipes = [], set()
-    for m, o in cands:
-        if m["dom"] in equipes or m["ext"] in equipes:
-            continue
-        choix.append((m, o)); equipes |= {m["dom"], m["ext"]}
-        if math.prod(x[1]["cote"] for x in choix) >= cible or len(choix) >= max_matchs:
-            break
-    return choix
-
-
 def bloc_ticket(titre, sous_titre, choix, premium=True):
     st.markdown(f"<div class='vedette-tip'><h4>{esc(titre)}{' <span class=prem>PREMIUM</span>' if premium else ''}{prem if premium else ''}</h4>"
                 f"<div style='color:#8FA3B8;font-size:.85rem'>{esc(sous_titre)}</div></div>", unsafe_allow_html=True)
@@ -76,11 +45,7 @@ def bloc_ticket(titre, sous_titre, choix, premium=True):
 
 
 # Pari du jour et pronostic gratuit
-tous = [(m, o) for m in du_jour for o in options(m, 1.5, 3.0)]
-pari_jour = max(tous, key=lambda x: x[1]["p"]) if tous else None
-gratuits = [(m, o) for m in du_jour for o in options(m, 1.25, 2.0)
-            if not pari_jour or m is not pari_jour[0]]
-gratuit = max(gratuits, key=lambda x: x[1]["p"]) if gratuits else None
+gratuit, pari_jour = M.paris_vedette(du_jour, mauvais)
 
 g, d = st.columns(2)
 with g:
@@ -107,9 +72,7 @@ cle_j = str(j)
 if st.button("Proposer d'autres tickets", help="Écarte les matchs déjà proposés aujourd'hui"):
     ex[cle_j] = ex.get(cle_j, []) + s.get("t_derniers", [])
 exclus = set(map(tuple, ex.get(cle_j, [])))
-t1 = ticket_cible(du_jour, 2.0, 1.15, 1.60, 0.70, 4, exclus)
-t2 = ticket_cible(du_jour, 5.0, 1.35, 2.20, 0.55, 5, exclus)
-t3 = ticket_cible(du_jour, 20.0, 1.60, 3.50, 0.40, 7, exclus)
+t1, t2, t3 = (M.ticket_cible(du_jour, *t[2:], fiab=fiab, mauvais=mauvais, exclus=exclus) for t in M.TICKETS)
 s.t_derniers = [(m["dom"], m["ext"]) for t in (t1, t2, t3) for m, _ in t]
 o1, o2, o3 = st.tabs(["Ticket sûr (cote ≈ 2)", "Cote moyenne (≈ 5)", "Grosse cote (20 et +)"])
 with o1:
