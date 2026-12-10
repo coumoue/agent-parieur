@@ -458,6 +458,92 @@ def resultats_recents(divs, reglages, fiabilite=None, jours=7):
             continue
         out.append({"div": r["div"], "date": r["date"], "dom": r["dom"], "ext": r["ext"],
                     "bd": r["bd"], "be": r["be"], "code": mp["code"], "p": mp["p"], "cote": mp["cote"],
-                    "ok": gagne(mp["code"], r["bd"], r["be"])})
+                    "ok": gagne(mp["code"], r["bd"], r["be"]),
+                    "probas": p, "cotes": cotes})  # pour recomposer les tickets et combinés de ce jour
     out.sort(key=lambda x: (x["date"], x["div"]), reverse=True)
+    return out
+
+
+# ----------------------------------------------------------------------------- tickets et combinés proposés
+# Les mêmes fonctions servent à la page Tickets (matchs à venir) et à l'historique (matchs joués) :
+# l'historique montre donc exactement les tickets que l'appli compose, vérifiés sur les vrais scores.
+
+TICKETS = [  # (clé, titre, cote visée, cote min, cote max, proba min, matchs max)
+    ("sur", "Ticket sûr", 2.0, 1.15, 1.60, 0.70, 4),
+    ("moyen", "Cote moyenne", 5.0, 1.35, 2.20, 0.55, 5),
+    ("gros", "Grosse cote", 20.0, 1.60, 3.50, 0.40, 7),
+]
+
+
+def options_ticket(m, cote_min, cote_max, mauvais=()):
+    out = []
+    for c in MARCHES:
+        if c in mauvais:
+            continue
+        cote, reelle = m["cotes"][c]
+        if cote_min <= cote <= cote_max:
+            out.append({"code": c, "p": m["p"][c], "cote": cote, "reelle": reelle})
+    return out
+
+
+def ticket_cible(liste, cible, cote_min, cote_max, p_min, max_matchs, fiab=None, mauvais=(), exclus=()):
+    """Compose un ticket : les paris les plus sûrs dans la fourchette de cotes, jusqu'à la cote visée."""
+    fiab = fiab or {}
+    cands = []
+    for m in liste:
+        if (m["dom"], m["ext"]) in exclus:
+            continue
+        ops = [o for o in options_ticket(m, cote_min, cote_max, mauvais) if o["p"] >= p_min]
+        if ops:
+            best = max(ops, key=lambda o: o["p"] * (1 + 0.15 * (fiab.get(o["code"]) or 0.6)))
+            cands.append((m, best))
+    cands.sort(key=lambda x: -x[1]["p"])
+    choix, equipes = [], set()
+    for m, o in cands:
+        if m["dom"] in equipes or m["ext"] in equipes:
+            continue
+        choix.append((m, o)); equipes |= {m["dom"], m["ext"]}
+        if math.prod(x[1]["cote"] for x in choix) >= cible or len(choix) >= max_matchs:
+            break
+    return choix
+
+
+def paris_vedette(du_jour, mauvais=()):
+    """(pronostic gratuit, pari du jour) d'une journée : chacun (match, pari) ou None."""
+    tous = [(m, o) for m in du_jour for o in options_ticket(m, 1.5, 3.0, mauvais)]
+    pari_jour = max(tous, key=lambda x: x[1]["p"]) if tous else None
+    gratuits = [(m, o) for m in du_jour for o in options_ticket(m, 1.25, 2.0, mauvais)
+                if not pari_jour or m is not pari_jour[0]]
+    gratuit = max(gratuits, key=lambda x: x[1]["p"]) if gratuits else None
+    return gratuit, pari_jour
+
+
+def historique_tickets(recents, fiab=None, fiabilite=None):
+    """Pour chaque jour joué : les tickets et combinés que l'appli proposait (calculés seulement avec
+    les matchs d'avant, comme les pronostics de la page Résultats), puis vérifiés sur les vrais scores."""
+    fiabilite = fiabilite or {}
+    mauvais = {c for c, v in fiabilite.items() if v is not None and v < 0}
+    out = []
+    for d in sorted({r["date"] for r in recents}, reverse=True):
+        ms = [{"div": r["div"], "date": r["date"], "heure": "", "dom": r["dom"], "ext": r["ext"],
+               "bd": r["bd"], "be": r["be"], "p": r["probas"], "cotes": r["cotes"]}
+              for r in recents if r["date"] == d and "probas" in r]
+        if not ms:
+            continue
+        gratuit, pari_jour = paris_vedette(ms, mauvais)
+        lots = [("gratuit", "Pronostic gratuit", [gratuit] if gratuit else []),
+                ("jour", "Pari du jour", [pari_jour] if pari_jour else [])]
+        for cle, titre, cible, cmin, cmax, pmin, nmax in TICKETS:
+            lots.append((cle, titre, ticket_cible(ms, cible, cmin, cmax, pmin, nmax, fiab, mauvais)))
+        S = selectionner(ms, "O25", 5, "securite", 0.6, 1.15, fiabilite=fiabilite)
+        if len(S["choix"]) == 5:
+            lots.append(("o25", "Combiné +2,5 buts (5 matchs)", [(c["match"], c) for c in S["choix"]]))
+        for cle, titre, choix in lots:
+            if not choix:
+                continue
+            jambes = [(m, {**o, "ok": gagne(o["code"], m["bd"], m["be"])}) for m, o in choix]
+            out.append({"type": cle, "titre": titre, "date": d, "jambes": jambes,
+                        "cote": math.prod(o["cote"] for _, o in choix),
+                        "p": math.prod(o["p"] for _, o in choix),
+                        "ok": all(o["ok"] for _, o in jambes)})
     return out
