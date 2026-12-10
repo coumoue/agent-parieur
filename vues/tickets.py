@@ -13,11 +13,21 @@ import theme
 K = __import__("importlib").reload(K)
 
 with st.spinner("Préparation des tickets du jour..."):
-    C, A, matchs, _ = K.contexte()
+    C, A, matchs, top_divs = K.contexte()
 fiab = K.fiabilites(C)
 mauvais = {c for c, v in C.get("fiabilite", {}).items() if v is not None and v < 0}
 
 st.title("Tickets")
+vue = st.segmented_control("Vue", ["Tickets à venir", "Résultats des 7 derniers jours"], default="Tickets à venir",
+                           label_visibility="collapsed", key="t_vue") or "Tickets à venir"
+if vue != "Tickets à venir":
+    with st.spinner("Vérification des tickets passés sur les vrais scores..."):
+        R = K.recents_contexte(C, top_divs, 7)
+    K.historique_tickets(R, C, fiab, "t")
+    st.page_link("vues/resultats.py", label="Résultats sur 14 ou 30 jours et pronostics match par match",
+                 icon=":material/arrow_forward:")
+    theme.bandeau_18()
+    st.stop()
 prem = ""
 PREM = acces.premium()
 if not matchs:
