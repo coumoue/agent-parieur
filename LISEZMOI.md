@@ -43,7 +43,7 @@ Version ligne de commande, sans interface : `python agent_parieur.py combine`.
 
 ## Comment ça marche
 - Données gratuites de football-data.co.uk (résultats et cotes), rafraîchies toutes les 3 h.
-- Ligue des champions et Europa League : API publique d'ESPN (gratuite, sans clé). Ces deux coupes sont
+- Ligue des champions, Europa League et Conference League : API publique d'ESPN (gratuite, sans clé). Ces coupes sont
   toujours analysées, même hors du top des championnats. Cotes réelles seulement quand ESPN les publie.
   Le calendrier des matchs à venir est mis à jour le mardi et le vendredi.
 - Pour chaque match : force offensive et défensive des deux équipes (domicile / extérieur),
