@@ -230,7 +230,7 @@ def ouvrir(go):
 DIV_ESPN = {"E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4", "EC": "eng.5", "SC0": "sco.1", "SC1": "sco.2",
             "D1": "ger.1", "D2": "ger.2", "I1": "ita.1", "I2": "ita.2", "SP1": "esp.1", "SP2": "esp.2", "F1": "fra.1",
             "F2": "fra.2", "N1": "ned.1", "B1": "bel.1", "P1": "por.1", "T1": "tur.1", "G1": "gre.1",
-            "CL": "uefa.champions", "EL": "uefa.europa"}
+            "CL": "uefa.champions", "EL": "uefa.europa", "ECL": "uefa.europa.conf"}
 # Noms courts de football-data.co.uk -> noms complets
 ALIAS = {"man city": "manchester city", "man united": "manchester united", "nott'm forest": "nottingham forest",
          "wolves": "wolverhampton wanderers", "sheffield weds": "sheffield wednesday", "sheffield united": "sheffield united",

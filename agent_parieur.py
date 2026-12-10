@@ -9,7 +9,7 @@ Usage :
     python agent_parieur.py backtest              # vérifie la fiabilité du modèle sur la saison passée
 
 Données : football-data.co.uk (gratuit, résultats + cotes, mis à jour 2 fois par semaine) pour les
-championnats ; ESPN (gratuit, sans clé) pour la Ligue des champions et l'Europa League.
+championnats ; ESPN (gratuit, sans clé) pour la Ligue des champions, l'Europa League et la Conference League.
 Aucune dépendance : Python 3.9+ standard suffit.
 
 AVERTISSEMENT : outil d'analyse uniquement. Aucune garantie de gain.
@@ -49,11 +49,12 @@ CHAMPIONNATS = {
 COUPES = {
     "CL": ("Europe - Ligue des champions", "uefa.champions"),
     "EL": ("Europe - Europa League", "uefa.europa"),
+    "ECL": ("Europe - Conference League", "uefa.europa.conf"),
 }
 CHAMPIONNATS.update({code: nom for code, (nom, _) in COUPES.items()})
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 ESPN_SECOURS = "https://site.web.api.espn.com/apis/site/v2/sports/soccer"  # même API, autre adresse
-VERSION_DONNEES = "coupes-3"  # à changer pour vider le cache de l'appli après une correction des données
+VERSION_DONNEES = "coupes-4"  # à changer pour vider le cache de l'appli après une correction des données
 ESPN_ETAT = {"panne_jusqua": 0.0, "erreur": None}  # si ESPN ne répond pas, on n'insiste pas 10 min
 
 

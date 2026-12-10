@@ -345,7 +345,7 @@ with t_mes:
 import theme
 theme.bandeau_18()
 st.caption("Données : football-data.co.uk (championnats, mises à jour deux fois par semaine) et ESPN "
-           "(Ligue des champions, Europa League). Heures en GMT (Abidjan). Cotes réelles "
+           "(Ligue des champions, Europa League, Conference League). Heures en GMT (Abidjan). Cotes réelles "
            "pour 1X2 et plus/moins de 2,5 buts ; les autres sont estimées à partir de mes probabilités. Outil d'analyse, "
            "aucune garantie de gain. Paris réservés aux majeurs, dans le respect de la loi de ton pays.")
 
