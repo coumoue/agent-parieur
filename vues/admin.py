@@ -88,3 +88,13 @@ for d, (nom, _) in ap.COUPES.items():
     st.write(f"{nom} : {n} matchs joués chargés cette saison, {len(ap.calendrier_coupe(d))} à venir (14 jours).")
 if ap.ESPN_ETAT["erreur"]:
     st.error(f"ESPN ne répond pas : {ap.ESPN_ETAT['erreur']}")
+
+st.subheader("Données des autres championnats (ESPN et football-data)")
+_ok = {d: len(ap.charger_resultats(d, ap.code_saison())) for d in list(ap.ESPN_LIGUES) + list(ap.FD_EXTRA)}
+st.write(f"{sum(1 for n in _ok.values() if n)} compétitions sur {len(_ok)} ont des résultats cette saison "
+         f"({sum(_ok.values())} matchs joués chargés).")
+_vides = [ap.CHAMPIONNATS[d] for d, n in _ok.items() if not n]
+if _vides:
+    st.caption("Sans résultat pour l'instant (trêve, saison finie ou source indisponible) : " + ", ".join(_vides))
+if ap.ESPN_LIGUES_ETAT["erreurs"]:
+    st.caption("Dernières erreurs ESPN : " + " ; ".join(f"{k} : {v}" for k, v in list(ap.ESPN_LIGUES_ETAT["erreurs"].items())[:5]))

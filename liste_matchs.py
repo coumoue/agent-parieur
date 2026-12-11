@@ -207,14 +207,14 @@ def ouvrir(go):
         elif p[0] == "t":
             _fiche_equipe(p[1], p[2])
         elif p[0] == "p":                       # match d'un pronostic : p|div|date|dom|ext
-            slug = DIV_ESPN.get(p[1])
+            slug = slug_espn(p[1])
             m = rapprocher(slug, datetime.fromisoformat(p[2]).date(), p[3], p[4]) if slug else None
             if m:
                 _fiche(m)
             else:
                 st.toast("Statistiques détaillées indisponibles pour ce match chez notre fournisseur de scores.")
         elif p[0] == "q":                       # équipe d'un pronostic : q|div|nom
-            slug = DIV_ESPN.get(p[1])
+            slug = slug_espn(p[1])
             tid = equipe_par_nom(slug, p[2]) if slug else None
             if tid:
                 _fiche_equipe(slug, tid)
@@ -231,6 +231,13 @@ DIV_ESPN = {"E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4", "EC": "e
             "D1": "ger.1", "D2": "ger.2", "I1": "ita.1", "I2": "ita.2", "SP1": "esp.1", "SP2": "esp.2", "F1": "fra.1",
             "F2": "fra.2", "N1": "ned.1", "B1": "bel.1", "P1": "por.1", "T1": "tur.1", "G1": "gre.1",
             "CL": "uefa.champions", "EL": "uefa.europa", "ECL": "uefa.europa.conf"}
+
+
+def slug_espn(div):
+    """Compétition ESPN d'un championnat des pronostics (les championnats venus d'ESPN ont déjà ce code)."""
+    return DIV_ESPN.get(div) or (div if "." in str(div) else None)
+
+
 # Noms courts de football-data.co.uk -> noms complets
 ALIAS = {"man city": "manchester city", "man united": "manchester united", "nott'm forest": "nottingham forest",
          "wolves": "wolverhampton wanderers", "sheffield weds": "sheffield wednesday", "sheffield united": "sheffield united",

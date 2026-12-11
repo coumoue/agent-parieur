@@ -32,8 +32,9 @@ CATEGORIES = {
 
 # ----------------------------------------------------------------------------- données communes
 
-def contexte(top=12, jours=10):
+def contexte(top=None, jours=10):
     """Autocritique + analyse des matchs à venir (en cache), matchs pas encore commencés."""
+    top = ap.TOUS if top is None else top  # tous les championnats : des tickets chaque jour
     top_divs = tuple(ap.divs_suivis(classement(ap.code_saison()), top))
     C = critique(top_divs)
     A = analyse(top, jours, json.dumps(C["reglages"], sort_keys=True))
