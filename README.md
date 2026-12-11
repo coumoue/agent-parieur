@@ -43,6 +43,9 @@ Version ligne de commande, sans interface : `python agent_parieur.py combine`.
 
 ## Comment ça marche
 - Données gratuites de football-data.co.uk (résultats et cotes), rafraîchies toutes les 3 h.
+- 81 compétitions analysées chaque jour, toutes sans exception : les 22 championnats et 5 championnats « extra »
+  de football-data.co.uk, plus tous les championnats et coupes continentales de clubs de l'API ESPN (Amériques,
+  Asie, Afrique, féminines...). Flashscore interdit la reprise automatique de ses données : il n'est pas utilisé.
 - Ligue des champions, Europa League et Conference League : API publique d'ESPN (gratuite, sans clé). Ces coupes sont
   toujours analysées, même hors du top des championnats. Cotes réelles seulement quand ESPN les publie.
   Le calendrier des matchs à venir est mis à jour le mardi et le vendredi.

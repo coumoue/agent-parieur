@@ -52,9 +52,49 @@ COUPES = {
     "ECL": ("Europe - Conference League", "uefa.europa.conf"),
 }
 CHAMPIONNATS.update({code: nom for code, (nom, _) in COUPES.items()})
+
+# Championnats « extra » de football-data.co.uk (un fichier par pays avec toutes les saisons) que l'API d'ESPN
+# ne couvre pas. code -> (nom affiché, pays dans le fichier des matchs à venir)
+FD_EXTRA = {
+    "POL": ("Pologne - Ekstraklasa", "Poland"), "ROU": ("Roumanie - Liga 1", "Romania"),
+    "SWZ": ("Suisse - Super League", "Switzerland"), "FIN": ("Finlande - Veikkausliiga", "Finland"),
+    "IRL": ("Irlande - Premier Division", "Ireland"),
+}
+CHAMPIONNATS.update({code: nom for code, (nom, _) in FD_EXTRA.items()})
+
+# Tous les autres championnats et coupes continentales de clubs publiés par l'API publique d'ESPN (liste
+# complète de l'API, décembre 2026, sans ceux déjà couverts par football-data.co.uk). Le code est
+# l'identifiant ESPN. Les résultats de la saison sont relus jour de match par jour de match (calendrier
+# publié par ESPN) puis gardés sur disque sous forme compacte.
+ESPN_LIGUES = {
+    "aut.1": "Autriche - Bundesliga", "den.1": "Danemark - Superliga", "swe.1": "Suède - Allsvenskan",
+    "nor.1": "Norvège - Eliteserien", "rus.1": "Russie - Premier League", "ned.2": "Pays-Bas - Eerste Divisie",
+    "ksa.1": "Arabie saoudite - Saudi Pro League", "rsa.1": "Afrique du Sud - Premiership",
+    "chn.1": "Chine - Super League", "jpn.1": "Japon - J1 League", "aus.1": "Australie - A-League",
+    "ind.1": "Inde - Super League", "ind.2": "Inde - I-League",
+    "usa.1": "États-Unis - MLS", "usa.usl.1": "États-Unis - USL Championship", "usa.usl.l1": "États-Unis - USL League One",
+    "mex.1": "Mexique - Liga MX", "mex.2": "Mexique - Liga de Expansión",
+    "bra.1": "Brésil - Série A", "bra.2": "Brésil - Série B",
+    "arg.1": "Argentine - Liga Profesional", "arg.2": "Argentine - Primera Nacional", "arg.3": "Argentine - Primera B",
+    "chi.1": "Chili - Primera División", "uru.1": "Uruguay - Primera División", "uru.2": "Uruguay - Segunda División",
+    "col.1": "Colombie - Primera A", "per.1": "Pérou - Liga 1", "par.1": "Paraguay - Primera División",
+    "ecu.1": "Équateur - Liga Pro", "ven.1": "Venezuela - Primera División", "bol.1": "Bolivie - División Profesional",
+    "crc.1": "Costa Rica - Primera División", "hon.1": "Honduras - Liga Nacional", "gua.1": "Guatemala - Liga Nacional",
+    "slv.1": "Salvador - Primera División",
+    "eng.w.1": "Angleterre - Women's Super League (F)", "esp.w.1": "Espagne - Liga F (F)",
+    "fra.w.1": "France - Première Ligue (F)", "ned.w.1": "Pays-Bas - Eredivisie (F)",
+    "usa.nwsl": "États-Unis - NWSL (F)", "usa.w.usl.1": "États-Unis - USL Super League (F)",
+    "mex.w.1": "Mexique - Liga MX Femenil (F)", "aus.w.1": "Australie - A-League (F)",
+    "can.w.nsl": "Canada - Northern Super League (F)",
+    "caf.champions": "Afrique - Ligue des champions CAF", "caf.confed": "Afrique - Coupe de la Confédération CAF",
+    "conmebol.libertadores": "Amérique du Sud - Copa Libertadores",
+    "conmebol.sudamericana": "Amérique du Sud - Copa Sudamericana",
+    "afc.champions": "Asie - Ligue des champions AFC", "concacaf.champions": "Amérique du Nord - Coupe des champions CONCACAF",
+}
+CHAMPIONNATS.update(ESPN_LIGUES)
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 ESPN_SECOURS = "https://site.web.api.espn.com/apis/site/v2/sports/soccer"  # même API, autre adresse
-VERSION_DONNEES = "historique-tickets-1"  # à changer pour vider le cache de l'appli après une correction des données
+VERSION_DONNEES = "tous-championnats-1"  # à changer pour vider le cache de l'appli après une correction des données
 ESPN_ETAT = {"panne_jusqua": 0.0, "erreur": None}  # si ESPN ne répond pas, on n'insiste pas 10 min
 
 
@@ -140,8 +180,9 @@ def flt(x):
 def cotes_1x2(r):
     """Cotes moyennes du marché 1X2 (sinon Bet365)."""
     out = {}
-    for k, cols in (("cote_h", ("AvgH", "B365H", "PSH")), ("cote_d", ("AvgD", "B365D", "PSD")),
-                    ("cote_a", ("AvgA", "B365A", "PSA"))):
+    for k, cols in (("cote_h", ("AvgH", "B365H", "PSH", "AvgCH", "PSCH", "B365CH")),
+                    ("cote_d", ("AvgD", "B365D", "PSD", "AvgCD", "PSCD", "B365CD")),
+                    ("cote_a", ("AvgA", "B365A", "PSA", "AvgCA", "PSCA", "B365CA"))):
         out[k] = next((v for v in (flt(r.get(c)) for c in cols) if v), None)
     return out
 
@@ -149,6 +190,10 @@ def cotes_1x2(r):
 def charger_resultats(div, saison):
     if div in COUPES:
         return charger_resultats_coupe(div, saison)
+    if div in ESPN_LIGUES:
+        return resultats_espn(div) if saison == code_saison() else []
+    if div in FD_EXTRA:
+        return resultats_fd_extra(div, saison)
     rows = lire_csv(telecharger(f"{BASE}/mmz4281/{saison}/{div}.csv", f"{div}_{saison}.csv"))
     matchs = []
     for r in rows:
@@ -196,10 +241,17 @@ def charger_calendrier():
                     **cotes_1x2(r)})
     for div in COUPES:
         out += calendrier_coupe(div)
+    out += calendrier_fd_extra()
+    precharger_espn()
+    for div in ESPN_LIGUES:
+        out += a_venir_espn(div)
     return out
 
 
-def divs_suivis(classement, n):
+TOUS = 10_000  # « top » qui garde tous les championnats
+
+
+def divs_suivis(classement, n=TOUS):
     """Les n championnats qui marquent le plus, plus les coupes d'Europe (toujours suivies)."""
     divs = [r["div"] for r in classement[:n]]
     return divs + [r["div"] for r in classement[n:] if r["div"] in COUPES]
@@ -266,6 +318,11 @@ def _matchs_espn(div, jour, heures=None):
         events = json.loads(data.decode("utf-8")).get("events", []) if data else []
     except (ValueError, UnicodeDecodeError):
         return []
+    return _lire_events(div, events)
+
+
+def _lire_events(div, events):
+    """Événements ESPN -> matchs (heures de Londres, comme football-data.co.uk)."""
     out = []
     for ev in events:
         try:
@@ -276,7 +333,7 @@ def _matchs_espn(div, jour, heures=None):
         except (KeyError, IndexError, ValueError, TypeError):
             continue
         try:
-            from zoneinfo import ZoneInfo  # heures à Londres, comme football-data.co.uk
+            from zoneinfo import ZoneInfo
             lond = utc.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Europe/London")).replace(tzinfo=None)
         except Exception:
             lond = utc
@@ -339,6 +396,224 @@ def calendrier_coupe(div, jours=14):
             out.append({k: m[k] for k in ("div", "date", "heure", "dom", "ext", "cote_over", "cote_under",
                                           "cote_h", "cote_d", "cote_a")})
     return out
+
+
+# ----------------------------------------------------------------------------- championnats « extra » (football-data)
+
+def _lire_csv_brut(data):
+    if not data:
+        return []
+    for enc in ("utf-8-sig", "latin-1"):
+        try:
+            texte = data.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    return [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(io.StringIO(texte))]
+
+
+def _ligne_extra(r):
+    dom = r.get("Home") or r.get("HomeTeam")
+    ext = r.get("Away") or r.get("AwayTeam")
+    d = parse_date(r.get("Date", ""))
+    if not dom or not ext or d is None:
+        return None
+    return {"date": d, "heure": r.get("Time", ""), "dom": dom, "ext": ext,
+            "bd": flt(r.get("HG") or r.get("FTHG")), "be": flt(r.get("AG") or r.get("FTAG")),
+            "cote_over": flt(r.get("Avg>2.5")) or flt(r.get("AvgC>2.5")) or flt(r.get("B365>2.5")),
+            "cote_under": flt(r.get("Avg<2.5")) or flt(r.get("AvgC<2.5")) or flt(r.get("B365<2.5")),
+            **cotes_1x2(r)}
+
+
+def resultats_fd_extra(div, saison):
+    """Un fichier par pays avec toutes les saisons : la saison voulue = la n-ième plus récente du fichier."""
+    rows = _lire_csv_brut(telecharger(f"{BASE}/new/{div}.csv", f"{div}_new.csv"))
+    saisons = []
+    for r in rows:
+        if r.get("Season") and r["Season"] not in saisons:
+            saisons.append(r["Season"])
+    try:
+        decalage = int(code_saison()[:2]) - int(saison[:2])
+        voulue = saisons[-1 - decalage]
+    except (IndexError, ValueError):
+        return []
+    matchs = []
+    for r in rows:
+        if r.get("Season") != voulue:
+            continue
+        m = _ligne_extra(r)
+        if m and m["bd"] is not None and m["be"] is not None:
+            m["bd"], m["be"] = int(m["bd"]), int(m["be"])
+            m.pop("heure")
+            matchs.append(m)
+    matchs.sort(key=lambda m: m["date"])
+    return matchs
+
+
+def calendrier_fd_extra():
+    pays = {p: code for code, (_, p) in FD_EXTRA.items()}
+    out = []
+    for r in _lire_csv_brut(telecharger(f"{BASE}/new_league_fixtures.csv", "new_league_fixtures.csv")):
+        div = pays.get(r.get("Country", ""))
+        m = _ligne_extra(r) if div else None
+        if m:
+            m.pop("bd"); m.pop("be")
+            out.append({"div": div, **m})
+    return out
+
+
+# ----------------------------------------------------------------------------- championnats ESPN (tous les autres)
+
+import json as _json
+import threading as _threading
+
+_ESPN_MEM = globals().get("_ESPN_MEM") or {}            # slug -> données compactes (gardées au rechargement)
+_ESPN_VERROUS = globals().get("_ESPN_VERROUS") or defaultdict(_threading.Lock)
+ESPN_LIGUES_ETAT = globals().get("ESPN_LIGUES_ETAT") or {"erreurs": {}, "precharge": 0.0}
+
+
+def _espn_scoreboard(slug, jour):
+    """Une page ESPN (une compétition, un jour). None si ESPN ne répond pas."""
+    url = f"{ESPN}/{slug}/scoreboard?dates={jour:%Y%m%d}"
+    for u in (url, url.replace(ESPN, ESPN_SECOURS)):
+        for essai in range(2):
+            try:
+                req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=12) as r:
+                    return _json.loads(r.read().decode("utf-8"))
+            except Exception as e:  # noqa: BLE001
+                ESPN_LIGUES_ETAT["erreurs"][slug] = f"{type(e).__name__}: {e}"
+                time.sleep(0.5 * (essai + 1))
+    return None
+
+
+def _vers_json(m):
+    return {**m, "date": m["date"].isoformat()}
+
+
+def _depuis_json(m):
+    return {**m, "date": date.fromisoformat(m["date"])}
+
+
+def _calendrier_espn(data):
+    """Jours de match de la saison publiés par ESPN (jour ESPN = heure de New York)."""
+    try:
+        lg = (data.get("leagues") or [{}])[0]
+        if lg.get("calendarType") not in (None, "day"):
+            return []
+        jours = set()
+        for x in lg.get("calendar") or []:
+            if isinstance(x, str) and len(x) >= 10:
+                jours.add(x[:10].replace("-", ""))
+        return sorted(jours)
+    except (AttributeError, IndexError, TypeError):
+        return []
+
+
+def charger_espn(slug, jours_futurs=14):
+    """Met à jour le cache compact d'une compétition ESPN : jours de match passés (une seule fois quand
+    ils sont terminés) et à venir (toutes les CACHE_HEURES). Renvoie {jour: [matchs]}."""
+    from concurrent.futures import ThreadPoolExecutor
+    with _ESPN_VERROUS[slug]:
+        chemin = os.path.join(CACHE_DIR, f"espn_{slug}.json")
+        d = _ESPN_MEM.get(slug)
+        if d is None:
+            try:
+                with open(chemin, encoding="utf-8") as f:
+                    d = _json.load(f)
+            except (OSError, ValueError):
+                d = {}
+            d.setdefault("jours", {})
+        maintenant = time.time()
+        ttl = CACHE_HEURES * 3600
+        auj = date.today()
+        # calendrier de la saison (et matchs du jour) : relu toutes les CACHE_HEURES
+        if maintenant - d.get("cal_t", 0) > ttl or "cal" not in d:
+            data = _espn_scoreboard(slug, auj)
+            if data is not None:
+                cal = _calendrier_espn(data)
+                if not cal:  # pas de calendrier publié : on regarde les 21 derniers jours
+                    cal = [f"{auj - timedelta(days=k):%Y%m%d}" for k in range(21, -1, -1)]
+                d["cal"], d["cal_t"] = cal, maintenant
+                d["jours"][f"{auj:%Y%m%d}"] = {"t": maintenant,
+                                               "m": [_vers_json(m) for m in _lire_events(slug, data.get("events") or [])]}
+        limite = f"{auj + timedelta(days=jours_futurs):%Y%m%d}"
+        recent = f"{auj - timedelta(days=2):%Y%m%d}"
+        a_lire = []
+        for j in d.get("cal", []):
+            if j > limite:
+                continue
+            info = d["jours"].get(j)
+            if info is None:
+                a_lire.append(j)
+            elif j >= recent or info.get("t", 0) < datetime.strptime(j, "%Y%m%d").timestamp() + 2 * 86400:
+                if maintenant - info.get("t", 0) > ttl:  # jour récent ou à venir : peut encore changer
+                    a_lire.append(j)
+        if a_lire:
+            with ThreadPoolExecutor(max_workers=5) as ex:
+                pages = list(ex.map(lambda j: (j, _espn_scoreboard(slug, datetime.strptime(j, "%Y%m%d").date())),
+                                    a_lire))
+            for j, data in pages:
+                if data is not None:
+                    d["jours"][j] = {"t": maintenant,
+                                     "m": [_vers_json(m) for m in _lire_events(slug, data.get("events") or [])]}
+            try:
+                os.makedirs(CACHE_DIR, exist_ok=True)
+                with open(chemin + ".tmp", "w", encoding="utf-8") as f:
+                    _json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
+                os.replace(chemin + ".tmp", chemin)
+            except OSError:
+                pass
+        _ESPN_MEM[slug] = d
+        return d["jours"]
+
+
+def _matchs_espn_ligue(slug):
+    vus, out = set(), []
+    jours = charger_espn(slug)
+    for j in sorted(jours):
+        for m in jours[j]["m"]:
+            cle = (m["date"], m["dom"], m["ext"])
+            if cle not in vus:
+                vus.add(cle); out.append(_depuis_json(m))
+    return out
+
+
+def resultats_espn(slug):
+    """Matchs terminés de la saison en cours."""
+    out = []
+    for m in _matchs_espn_ligue(slug):
+        if m["fini"] and m["etat"] == "post" and m["bd"] is not None and m["be"] is not None:
+            out.append({"date": m["date"], "dom": m["dom"], "ext": m["ext"], "bd": int(m["bd"]), "be": int(m["be"]),
+                        **{k: m[k] for k in ("cote_over", "cote_under", "cote_h", "cote_d", "cote_a")}})
+    out.sort(key=lambda m: m["date"])
+    return out
+
+
+def a_venir_espn(slug, jours=14):
+    auj = date.today()
+    return [{k: m[k] for k in ("div", "date", "heure", "dom", "ext", "cote_over", "cote_under",
+                               "cote_h", "cote_d", "cote_a")}
+            for m in _matchs_espn_ligue(slug)
+            if m["etat"] == "pre" and auj <= m["date"] <= auj + timedelta(days=jours)]
+
+
+def precharger_espn(force=False):
+    """Charge toutes les compétitions ESPN en parallèle (au plus une fois toutes les 10 minutes)."""
+    from concurrent.futures import ThreadPoolExecutor
+    if not force and time.time() - ESPN_LIGUES_ETAT["precharge"] < 600:
+        return
+    ESPN_LIGUES_ETAT["precharge"] = time.time()
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        list(ex.map(lambda s: _essayer(charger_espn, s), ESPN_LIGUES))
+
+
+def _essayer(f, *a):
+    try:
+        return f(*a)
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! {f.__name__}{a} : {e}", file=sys.stderr)
+        return None
 
 
 # ----------------------------------------------------------------------------- modèle
@@ -431,6 +706,8 @@ def proba_finale(p_modele, p_marche, poids_marche=0.5):
 # ----------------------------------------------------------------------------- commandes
 
 def stats_championnats(saison):
+    if saison == code_saison():
+        precharger_espn()
     res = []
     for div, nom in CHAMPIONNATS.items():
         matchs = charger_resultats(div, saison)

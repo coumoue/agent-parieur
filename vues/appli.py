@@ -105,7 +105,7 @@ Mise seulement ce que tu peux te permettre de perdre.</div></div>""", unsafe_all
 
 with st.expander("Réglages"):
     c1, c2 = st.columns(2)
-    top = c2.slider("Championnats retenus (les plus prolifiques)", 3, 22, 12)
+    top = c2.slider("Championnats retenus (les plus prolifiques)", 3, len(ap.CHAMPIONNATS), len(ap.CHAMPIONNATS))
     p_min = c1.slider("Proba minimale par match", 0.50, 0.90, 0.60, 0.01, format="%.2f")
     cote_min = c2.slider("Cote minimale par match", 1.05, 2.50, 1.20, 0.05, format="%.2f")
     mise = c1.number_input("Mise par combiné (F CFA)", 100, 1_000_000, 1000, 100)
