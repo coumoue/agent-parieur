@@ -11,6 +11,12 @@ from services import esc
 st.title("Premium")
 
 # --- Mon accès : état du Premium ou saisie du code
+# Message de confirmation conservé d'un affichage à l'autre (st.rerun efface ce qui est affiché avant lui).
+confirmation = st.session_state.pop("activation_confirmee", None)
+if confirmation:
+    st.toast(confirmation, icon="✅")
+    st.success(confirmation, icon="✅")
+
 if acces.premium() and not acces.admin():
     fin = st.session_state["fin_premium"]
     st.markdown(f"<div class='vedette-tip'><h4>Premium actif <span class=prem>PREMIUM</span></h4>"
@@ -27,9 +33,12 @@ else:
         ok = st.form_submit_button("Activer", type="primary", width="stretch")
     if ok and code.strip():
         reussi, msg = acces.activer(code)
-        (st.success if reussi else st.error)(msg)
         if reussi:
+            st.session_state["activation_confirmee"] = (
+                msg if acces.admin() else f"Ton code a bien été accepté. {msg}")
             st.rerun()
+        else:
+            st.error(msg, icon="❌")
     if not acces.admin():
         st.caption("Tu utilises le mode gratuit. Ton code personnel débloque le Premium pendant 30 jours ; chaque code "
                    "ne sert qu'à une personne.")
