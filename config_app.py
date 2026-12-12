@@ -42,3 +42,8 @@ def rempli(valeur):
 
 # Assistant IA : mettre la clé ANTHROPIC_API_KEY dans les secrets Streamlit pour activer le mode IA.
 IA_ACTIVE = True
+
+# Bookmakers (option « Parier sur Betclic / 1xBet » de Créer un combiné). Adresses modifiables dans les
+# secrets Streamlit (LIEN_BETCLIC, LIEN_1XBET), par exemple si un site change d'adresse ou de miroir.
+LIEN_BETCLIC = "https://www.betclic.ci"
+LIEN_1XBET = "https://1xbet.com/fr/line/football"

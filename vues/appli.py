@@ -99,6 +99,7 @@ Mise seulement ce que tu peux te permettre de perdre.</div></div>""", unsafe_all
     if st.button("Enregistrer ce combiné dans Mes combinés", key=cle_bouton, width="stretch"):
         enregistrer(choix, origine, mise)
         st.toast("Combiné enregistré. Les résultats seront vérifiés automatiquement.")
+    K.bloc_bookmakers(choix, mise, cle_bouton)
 
 
 # ----------------------------------------------------------------------------- page
