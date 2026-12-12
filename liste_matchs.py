@@ -6,9 +6,11 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 
 import direct as D
+import heures as H
 from services import esc
 
 D = importlib.reload(D)
+H = importlib.reload(H)
 FUSEAU = "Africa/Abidjan"
 TZ = ZoneInfo(FUSEAU)
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
@@ -106,20 +108,26 @@ def liste(jour, cle, vivant):
                                  key=f"{cle}_f") or "Tous"
         q = c2.text_input("Rechercher", placeholder="Équipe ou compétition", label_visibility="collapsed",
                           key=f"{cle}_q")
+        haut = st.container()            # filtre par heure (rempli une fois les matchs chargés)
         zone = st.empty()
+        s = st.session_state
+        # avant chargement complet : filtre déjà choisi (état de la visite)
+        ok = lambda h: H.garder(h, s.get(f"{cle}_h_plages") or [], set(s.get(f"{cle}_h_precises") or []))  # noqa: E731
         if not D.en_cache(jour, FUSEAU):
             with zone.container():
                 with st.spinner("Chargement des grandes compétitions..."):
                     ms = D.matchs_du_jour(jour, FUSEAU, list(D.PRINCIPALES))
-                _rendu(ms, opts[f], q, partiel=True)
+                _rendu(ms, opts[f], q, ok, partiel=True)
             with st.spinner("Chargement des autres compétitions..."):
                 ms = charger(jour)
         else:
             ms = charger(jour)
+        with haut:
+            ok = H.filtre(f"{cle}_h", [f"{m['local']:%H:%M}" for m in ms])
         with zone.container():
-            _rendu(ms, opts[f], q)
+            _rendu(ms, opts[f], q, ok)
 
-    def _rendu(ms, etat, q, partiel=False):
+    def _rendu(ms, etat, q, ok=lambda h: True, partiel=False):
         if not ms:
             if partiel:
                 return
@@ -131,7 +139,7 @@ def liste(jour, cle, vivant):
         n_live = sum(m["etat"] == "in" for m in ms)
         n_fin = sum(m["etat"] == "post" for m in ms)
         n_av = sum(m["etat"] == "pre" for m in ms)
-        vus = [m for m in ms if (etat is None or m["etat"] == etat)
+        vus = [m for m in ms if (etat is None or m["etat"] == etat) and ok(f"{m['local']:%H:%M}")
                and (not q or q.lower() in (m["dom"] + " " + m["ext"] + " " + D.nom_competition(m["slug"])).lower())]
         maj = datetime.now(TZ)
         st.markdown(f"<div class='dz-tete'><span><b>{jour_long(jour)}</b> · {len(ms)} matchs · {n_fin} terminés · "
