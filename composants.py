@@ -1,5 +1,6 @@
 """Briques d'affichage partagées par les pages : lignes de match, fiche de match, taux de fiabilité."""
 import json
+from urllib.parse import quote
 
 import altair as alt
 import pandas as pd
@@ -7,6 +8,7 @@ import streamlit as st
 
 from services import ap, M, recents, f_cfa, critique, analyse, classement, historique_ligue, esc, ligue, nom_pari
 from theme import niveau
+import config_app as CFG
 
 COUL = {"haut": "#2EE59D", "moyen": "#FFC94D", "bas": "#FF6B6B"}
 
@@ -264,3 +266,78 @@ def historique_tickets(R, C, fiab, cle):
                "et le combiné +2,5 buts sur 5 matchs que l'appli composait, avec les mêmes règles que la page "
                "Tickets et seulement les matchs joués avant. Les cotes sont celles des bookmakers quand elles "
                "existent, sinon estimées. Les performances passées ne garantissent pas les futures.")
+
+
+# ----------------------------------------------------------------------------- parier chez un bookmaker
+# Où trouver chaque pari chez le bookmaker (libellés usuels de Betclic et 1xBet).
+_RUBRIQUE = {
+    "1": "Résultat du match (1X2) → 1", "X": "Résultat du match (1X2) → X", "2": "Résultat du match (1X2) → 2",
+    "1X": "Double chance → 1X", "X2": "Double chance → X2", "12": "Double chance → 12",
+    "BTTS": "Les deux équipes marquent → Oui", "NBTTS": "Les deux équipes marquent → Non",
+    "D05": "Total buts domicile → Plus de 0.5", "D15": "Total buts domicile → Plus de 1.5",
+    "E05": "Total buts extérieur → Plus de 0.5", "E15": "Total buts extérieur → Plus de 1.5",
+    "HD-15": "Handicap → Domicile -1.5", "HE-15": "Handicap → Extérieur -1.5",
+    "HD+15": "Handicap → Domicile +1.5", "HE+15": "Handicap → Extérieur +1.5",
+    "1&O15": "Résultat + total buts → 1 et Plus de 1.5", "2&O15": "Résultat + total buts → 2 et Plus de 1.5",
+    "1X&O15": "Double chance + total buts → 1X et Plus de 1.5",
+    "X2&O15": "Double chance + total buts → X2 et Plus de 1.5",
+    "BTTS&O25": "Les deux marquent + total buts → Oui et Plus de 2.5",
+}
+for _n in ("0.5", "1.5", "2.5", "3.5", "4.5"):
+    _k = _n.replace(".", "")
+    _RUBRIQUE[f"O{_k}"] = f"Total buts → Plus de {_n}"
+    _RUBRIQUE[f"U{_k}"] = f"Total buts → Moins de {_n}"
+
+
+def rubrique_bookmaker(code):
+    return _RUBRIQUE.get(code, nom_pari(code))
+
+
+def _lien(nom, defaut):
+    try:
+        return st.secrets.get(nom, defaut) or defaut
+    except Exception:
+        return defaut
+
+
+def texte_ticket(choix, mise=None, code_1xbet=""):
+    """Récapitulatif à recopier chez le bookmaker (ou à partager) : un bloc par match."""
+    t = M.totaux(choix)
+    lignes = [f"COMBINÉ {len(choix)} MATCHS · cote totale {t['cote_totale']:.2f}", ""]
+    for i, c in enumerate(choix, 1):
+        m = c["match"]
+        lignes += [f"{i}. {m['dom']} - {m['ext']}",
+                   f"   {ligue(m['div'], False)} · {ap.jour(m['date'])} {ap.heure_locale(m['date'], m['heure'])} GMT",
+                   f"   Pari : {nom_pari(c['code'])}",
+                   f"   Où le trouver : {rubrique_bookmaker(c['code'])}",
+                   f"   Cote : {c['cote']:.2f}" + ("" if c["reelle"] else " (estimée, à vérifier)"), ""]
+    if mise:
+        lignes.append(f"Mise {f_cfa(mise)} → gain possible {f_cfa(mise * t['cote_totale'])}")
+    if code_1xbet:
+        lignes.append(f"Code coupon 1xBet : {code_1xbet}")
+    return "\n".join(lignes).strip()
+
+
+def bloc_bookmakers(choix, mise, cle):
+    """Option « Parier sur Betclic / 1xBet » : récapitulatif copiable, liens et code coupon 1xBet."""
+    if not choix:
+        return
+    with st.expander("🎟 Parier sur Betclic ou 1xBet (code et récapitulatif)"):
+        st.caption("Betclic et 1xBet ne permettent pas à une autre appli de remplir ton ticket à ta place : "
+                   "il n'existe pas d'accès officiel pour ça. Voici le plus rapide : le récapitulatif ci-dessous "
+                   "(bouton copier en haut à droite) indique pour chaque match le pari et la rubrique où le trouver.")
+        texte = texte_ticket(choix, mise, st.session_state.get(f"code1x_{cle}", "").strip())
+        st.code(texte, language=None)
+        c1, c2 = st.columns(2)
+        c1.link_button("Ouvrir Betclic", _lien("LIEN_BETCLIC", CFG.LIEN_BETCLIC), width="stretch")
+        c2.link_button("Ouvrir 1xBet", _lien("LIEN_1XBET", CFG.LIEN_1XBET), width="stretch")
+        st.markdown("**Obtenir un code de pari 1xBet** (à partager ou à rejouer) :\n"
+                    "1. Ajoute les matchs ci-dessus dans ton coupon 1xBet.\n"
+                    "2. Dans le coupon, touche **Enregistrer / Sauvegarder le coupon** : 1xBet donne un code.\n"
+                    "3. Colle ce code ici : il s'ajoute au récapitulatif et au partage WhatsApp. "
+                    "Toute personne peut le charger avec **Charger le coupon** dans 1xBet.")
+        st.text_input("Code coupon 1xBet (facultatif)", key=f"code1x_{cle}", placeholder="ex. 7XK2P")
+        st.caption("Betclic n'a pas de code à charger : il faut ajouter les matchs un par un "
+                   "(la recherche par nom d'équipe va vite). Vérifie toujours les cotes, elles bougent.")
+        st.link_button("Partager sur WhatsApp", "https://wa.me/?text=" + quote(texte), width="stretch")
+
