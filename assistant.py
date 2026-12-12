@@ -90,8 +90,9 @@ def outil_proposer_combine(ctx, type_pari="O25", nb_matchs=5, strategie="securit
     if exclure_equipes:
         ex = [_norm(x) for x in exclure_equipes]
         ms = [m for m in ms if not any(x in _norm(m["dom"]) or x in _norm(m["ext"]) for x in ex)]
-    S = M.selectionner(ms, type_pari, int(nb_matchs), strategie, float(proba_min), float(cote_min),
-                       fiabilite=ctx["critique"].get("fiabilite"))
+    nb_matchs = max(1, min(20, int(nb_matchs)))
+    S = M.selectionner(ms, type_pari, nb_matchs, strategie, float(proba_min), float(cote_min),
+                       max_par_ligue=max(2, -(-nb_matchs // 5)), fiabilite=ctx["critique"].get("fiabilite"))
     return {"matchs_disponibles": len(ms), "nb_retenus": len(S["choix"]),
             "cote_totale": round(S["cote_totale"], 2) if S["cote_totale"] else None,
             "chance_que_tout_passe": round(S["proba_totale"], 3) if S["proba_totale"] else None,
@@ -127,7 +128,7 @@ OUTILS = {
     "proposer_combine": (outil_proposer_combine, "Construit un combiné avec le moteur de l'application. "
                          "type_pari : code d'un pari (voir types_paris) ou AUTO pour le meilleur pari de chaque match. "
                          "strategie : securite, equilibre ou valeur.",
-                         {"type_pari": {"type": "string"}, "nb_matchs": {"type": "integer", "minimum": 1, "maximum": 15},
+                         {"type_pari": {"type": "string"}, "nb_matchs": {"type": "integer", "minimum": 1, "maximum": 20},
                           "strategie": {"type": "string", "enum": ["securite", "equilibre", "valeur"]},
                           "proba_min": {"type": "number"}, "cote_min": {"type": "number"},
                           "debut": {"type": "string", "description": "AAAA-MM-JJ HH:MM (GMT)"},
@@ -246,6 +247,7 @@ def comprendre(question, dernier=None):
     """Extrait les critères d'une demande en langage courant."""
     q = _norm(question)
     crit = dict(dernier or {"type_pari": "O25", "nb_matchs": 5, "strategie": "securite"})
+    crit["trop_demande"] = False
     if re.search(r"meme|pareil|encore|autre", q) and dernier:
         if re.search(r"autre", q):
             crit["exclure"] = list(set(crit.get("exclure", []) + crit.get("derniers_matchs", [])))
@@ -258,7 +260,8 @@ def comprendre(question, dernier=None):
             crit["type_pari"] = M.MEILLEUR
     m = re.search(r"(\d+)\s*(matchs?|equipes?|selections?|rencontres?)", q)
     if m:
-        crit["nb_matchs"] = max(1, min(15, int(m.group(1))))
+        crit["nb_matchs"] = max(1, min(20, int(m.group(1))))
+        crit["trop_demande"] = int(m.group(1)) > 20
     if re.search(r"sur|securi|prudent|fiable|safe", q):
         crit["strategie"] = "securite"
     if re.search(r"grosse cote|meilleures? cotes?|equilibr|rentable", q):
@@ -328,7 +331,11 @@ def repondre_local(question, ctx, dernier=None):
                       f"à {s['coup_envoi_gmt'][11:]}) : {s['pari']}, proba {s['proba']:.0%}, cote {s['cote']:.2f}{est}")
     lignes += ["", f"Cote totale **{res['cote_totale']:.2f}**, chance que tout passe **{res['chance_que_tout_passe']:.0%}**."]
     if res["nb_retenus"] < crit["nb_matchs"]:
-        lignes.append(f"Je n'ai trouvé que {res['nb_retenus']} match(s) assez sûrs sur {crit['nb_matchs']} demandés.")
+        lignes.append(f"Je n'ai trouvé que {res['nb_retenus']} match(s) assez sûrs sur {crit['nb_matchs']} demandés "
+                      f"({res['matchs_disponibles']} match(s) dans la période). Pour en avoir plus, élargis la période "
+                      "(« cette semaine ») ou choisis un pari plus courant.")
+    if crit.pop("trop_demande", False):
+        lignes.append("Un combiné va jusqu'à 20 matchs maximum : j'en ai donc cherché 20.")
     fiab = ctx["critique"].get("fiabilite", {})
     if crit["type_pari"] in fiab and fiab[crit["type_pari"]] is not None and fiab[crit["type_pari"]] < 0:
         lignes.append("Attention : d'après mon autocritique, ce type de pari est un de mes points faibles en ce moment.")

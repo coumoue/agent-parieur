@@ -109,7 +109,8 @@ with st.expander("Réglages"):
     p_min = c1.slider("Proba minimale par match", 0.50, 0.90, 0.60, 0.01, format="%.2f")
     cote_min = c2.slider("Cote minimale par match", 1.05, 2.50, 1.20, 0.05, format="%.2f")
     mise = c1.number_input("Mise par combiné (F CFA)", 100, 1_000_000, 1000, 100)
-    max_ligue = c2.slider("Matchs max d'un même championnat", 1, 5, 2)
+    max_ligue = c2.slider("Matchs max d'un même championnat", 1, 10, 2,
+                          help="Monte cette valeur pour les grands combinés (15 à 20 matchs).")
 
 # Période des matchs : date et heure de début (heure GMT d'Abidjan)
 maintenant = datetime.utcnow().replace(second=0, microsecond=0)
@@ -153,6 +154,22 @@ def lib_option(code):
     return f"{M.MARCHES[code]['famille']} · {M.MARCHES[code]['nom']}"
 
 
+MAX_COMBINE = 20
+
+
+def manque_matchs(trouves, demandes, dispo, max_ligue, nb_ligues):
+    """Explique pourquoi le combiné a moins de matchs que demandé et quoi changer."""
+    pistes = []
+    if dispo < demandes:
+        pistes.append(f"il n'y a que {dispo} match(s) dans la période choisie : élargis la date et l'heure en haut de la page")
+    if max_ligue * nb_ligues < demandes or (demandes > 10 and max_ligue < 4):
+        pistes.append(f"tu limites à {max_ligue} match(s) par championnat : monte « Matchs max d'un même championnat »")
+    pistes.append("baisse la proba minimale ou la cote minimale")
+    pistes.append("ajoute des championnats (« Championnats retenus ») ou change de type de pari")
+    return (f"Je n'ai trouvé que **{trouves} match(s) sur {demandes} demandés** qui passent tes filtres "
+            "(un même club n'apparaît jamais deux fois). Pour en avoir plus : " + " ; ".join(pistes) + ".")
+
+
 # --- Combiné sur mesure
 with t_combi:
     if not matchs:
@@ -161,7 +178,7 @@ with t_combi:
     else:
         k1, k2 = st.columns([3, 1])
         marche = k1.selectbox("Type de pari", OPTIONS_PARIS, index=OPTIONS_PARIS.index("O25"), format_func=lib_option)
-        taille = k2.number_input("Nombre de matchs", 1, 15, 5)
+        taille = k2.number_input("Nombre de matchs", 1, MAX_COMBINE, 5, help=f"De 1 à {MAX_COMBINE} matchs.")
         strat = st.segmented_control("Stratégie", ["securite", "equilibre", "valeur"], default="securite",
                                      format_func={"securite": "Sécurité", "equilibre": "Équilibré", "valeur": "Valeur"}.get) or "securite"
         st.caption({"securite": "Les paris les plus probables.",
@@ -186,7 +203,7 @@ with t_combi:
                        "ou élargis la période des matchs.")
         else:
             if len(choix) < taille:
-                st.info(f"Seulement {len(choix)} match(s) passent les filtres pour ce pari.")
+                st.warning(manque_matchs(len(choix), int(taille), len(matchs), max_ligue, len(A["top"])))
             ticket(choix, mise, f"save_{cle_ex}", f"{nom_pari(marche)} · {strat}")
             for i, c in enumerate(choix, 1):
                 carte_pari(c, i)
