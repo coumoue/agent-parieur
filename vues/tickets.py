@@ -61,6 +61,7 @@ def bloc_ticket(titre, sous_titre, choix, premium=True):
     st.markdown(f"<div class='ticket'><div class='l'><div><small>Matchs</small><b>{len(choix)}</b></div>"
                 f"<div><small>Cote totale</small><b>{cote:.2f}</b></div><div><small>Chance que tout passe</small><b>{p:.0%}</b></div>"
                 f"<div><small>Gain pour 1 000 F</small><b>{f_cfa(1000 * cote)}</b></div></div></div>", unsafe_allow_html=True)
+    K.bloc_bookmakers([dict(o, match=m) for m, o in choix], 1000, f"tk_{titre}")
 
 
 # Pari du jour et pronostic gratuit
@@ -72,12 +73,15 @@ with g:
                 "Le plus sûr du jour, offert à tous.</div></div>", unsafe_allow_html=True)
     if gratuit:
         st.markdown(K.ligne_match(*gratuit, fiab), unsafe_allow_html=True)
+        K.bloc_bookmakers([dict(gratuit[1], match=gratuit[0])], 1000, "tk_gratuit")
 with d:
     st.markdown(f"<div class='vedette-tip'><h4>Pari du jour <span class=prem>PREMIUM</span></h4>"
                 f"<div style='color:#8FA3B8;font-size:.85rem'>Meilleur rapport sûreté / cote (cote 1,50 et +).{prem}</div></div>",
                 unsafe_allow_html=True)
     if pari_jour:
         st.markdown(K.ligne_match(*pari_jour, fiab, verrou=not PREM), unsafe_allow_html=True)
+        if PREM:
+            K.bloc_bookmakers([dict(pari_jour[1], match=pari_jour[0])], 1000, "tk_pari_jour")
 
 st.subheader("Tickets prêts à jouer")
 if not PREM:

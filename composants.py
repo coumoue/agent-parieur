@@ -303,7 +303,8 @@ def _lien(nom, defaut):
 def texte_ticket(choix, mise=None, code_1xbet=""):
     """Récapitulatif à recopier chez le bookmaker (ou à partager) : un bloc par match."""
     t = M.totaux(choix)
-    lignes = [f"COMBINÉ {len(choix)} MATCHS · cote totale {t['cote_totale']:.2f}", ""]
+    tete = f"COMBINÉ {len(choix)} MATCHS" if len(choix) > 1 else "PARI SIMPLE"
+    lignes = [f"{tete} · cote totale {t['cote_totale']:.2f}", ""]
     for i, c in enumerate(choix, 1):
         m = c["match"]
         lignes += [f"{i}. {m['dom']} - {m['ext']}",
