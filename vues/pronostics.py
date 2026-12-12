@@ -3,10 +3,12 @@ import streamlit as st
 
 import acces
 import composants as K
+import heures as H
 from services import ap, ligue
 import theme
 
 K = __import__("importlib").reload(K)
+H = __import__("importlib").reload(H)
 
 with st.spinner("Analyse des matchs à venir..."):
     C, A, matchs, _ = K.contexte()
@@ -45,11 +47,13 @@ tri = c2.selectbox("Tri", ["Par championnat", "Plus sûrs d'abord", "Par heure",
                    label_visibility="collapsed")
 pour_vous = c3.toggle("Pour vous", help="Seulement tes championnats et équipes favoris (voir « Mes favoris »)",
                       disabled=not (fav_l or fav_e))
+hl = lambda m: ap.heure_locale(m["date"], m["heure"])  # noqa: E731
+ok_h = H.filtre("p_h", [hl(m) for m in matchs if j == "Tous" or m["date"] == j])
 
 q = recherche.strip().lower()
 vue = [m for m in matchs if (j == "Tous" or m["date"] == j) and (not lig or m["div"] in lig)
        and (not q or q in m["dom"].lower() or q in m["ext"].lower() or q in ap.CHAMPIONNATS[m["div"]].lower())
-       and (not pour_vous or m["div"] in fav_l or m["dom"] in fav_e or m["ext"] in fav_e)]
+       and (not pour_vous or m["div"] in fav_l or m["dom"] in fav_e or m["ext"] in fav_e) and ok_h(hl(m))]
 paires = [(m, K.pari_categorie(m, cat, C)) for m in vue]
 paires = [(m, mp) for m, mp in paires if mp]
 

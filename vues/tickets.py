@@ -7,10 +7,12 @@ import streamlit as st
 import acces
 import composants as K
 import config_app as CFG
+import heures as H
 from services import ap, M, esc, f_cfa
 import theme
 
 K = __import__("importlib").reload(K)
+H = __import__("importlib").reload(H)
 
 with st.spinner("Préparation des tickets du jour..."):
     C, A, matchs, top_divs = K.contexte()
@@ -37,14 +39,21 @@ if not matchs:
 jours = sorted({m["date"] for m in matchs})
 j = st.segmented_control("Jour", jours, default=jours[0], format_func=ap.jour, label_visibility="collapsed",
                          key="t_jour") or jours[0]
+hl = lambda m: ap.heure_locale(m["date"], m["heure"])  # noqa: E731
 du_jour = [m for m in matchs if m["date"] == j]
+ok_h = H.filtre("t_h", [hl(m) for m in du_jour])
+tous_du_jour = len(du_jour)
+du_jour = [m for m in du_jour if ok_h(hl(m))]
+if len(du_jour) < tous_du_jour:
+    st.caption(f"Tickets composés seulement avec les {len(du_jour)} match(s) sur {tous_du_jour} qui commencent "
+               "aux heures choisies.")
 
 
 def bloc_ticket(titre, sous_titre, choix, premium=True):
     st.markdown(f"<div class='vedette-tip'><h4>{esc(titre)}{' <span class=prem>PREMIUM</span>' if premium else ''}{prem if premium else ''}</h4>"
                 f"<div style='color:#8FA3B8;font-size:.85rem'>{esc(sous_titre)}</div></div>", unsafe_allow_html=True)
     if not choix:
-        st.caption("Pas assez de matchs ce jour-là pour composer ce ticket.")
+        st.caption("Pas assez de matchs ce jour-là (ou aux heures choisies) pour composer ce ticket.")
         return
     st.markdown("".join(K.ligne_match(m, o, fiab) for m, o in choix), unsafe_allow_html=True)
     cote = math.prod(o["cote"] for _, o in choix)
@@ -78,7 +87,7 @@ if not PREM:
     st.stop()
 s = st.session_state
 ex = s.setdefault("t_exclus", {})
-cle_j = str(j)
+cle_j = str(j) + "|" + H.resume(s.get("t_h_plages") or [], s.get("t_h_precises") or [])
 if st.button("Proposer d'autres tickets", help="Écarte les matchs déjà proposés aujourd'hui"):
     ex[cle_j] = ex.get(cle_j, []) + s.get("t_derniers", [])
 exclus = set(map(tuple, ex.get(cle_j, [])))
