@@ -20,6 +20,7 @@ services.prechauffer()
 theme.css_pages()
 
 acces.restaurer()      # reprend la connexion après une actualisation (moins de 5 min d'inactivité)
+acces.appareil()       # « Se souvenir de moi » : appareil mémorisé = reconnexion automatique
 acces.initialiser()
 acces.memoriser()
 if st.session_state.get("message_acces"):
@@ -40,6 +41,7 @@ if not st.session_state.get("majeur"):
         st.session_state.mineur = True
     if st.session_state.get("mineur"):
         st.error("Désolé, ce service n'est pas accessible aux mineurs.")
+    acces.navigateur_appareil()
     st.stop()
 
 
@@ -73,6 +75,7 @@ try:
     nav = st.navigation(pages, position="top")
 except TypeError:
     nav = st.navigation(pages)
+acces.navigateur_appareil()   # clé « Se souvenir de moi » (après st.navigation, sinon la page demandée est perdue)
 nav.run()
 if clic:
     liste_matchs.ouvrir(clic)
