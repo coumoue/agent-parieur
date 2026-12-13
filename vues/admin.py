@@ -53,8 +53,8 @@ else:
     except Exception as e:
         C, err_h = [], e
     if err_h is not None:
-        st.error("Historique indisponible : la table codes_crees n'existe pas encore dans Supabase. Colle le fichier "
-                 "supabase.sql dans Supabase (SQL Editor > New query > Run), une seule fois.")
+        st.error("Historique indisponible. Si la table codes_crees n'existe pas encore, colle le fichier supabase.sql "
+                 f"dans Supabase (SQL Editor > New query > Run), une seule fois. Détail : {err_h}")
     try:
         U_h = {u["code"]: u for u in acces.codes_utilises()}
     except Exception:
