@@ -23,23 +23,38 @@ if acces.premium() and not acces.admin():
                 f"<div style='color:#B8C7D6'>Valable jusqu'au <b>{fin:%d/%m/%Y}</b> "
                 f"({acces.jours_restants()} jour(s) restant(s)). Ensuite, ton accès repasse en mode gratuit.</div></div>",
                 unsafe_allow_html=True)
-    st.caption("Tu restes connecté sur cet appareil, même si tu actualises la page. Après 5 minutes sans connexion "
-               "ni action, il faudra remettre ton code. Ton accès ne fonctionne que sur un appareil à la fois.")
+    if st.session_state.get("memo"):
+        st.caption("Cet appareil est mémorisé : tu restes connecté ici, même après des jours sans venir. Sur un autre "
+                   "appareil, il faudra retaper ton code, et cet appareil-ci sera alors déconnecté.")
+    else:
+        st.caption("Tu restes connecté sur cet appareil, même si tu actualises la page. Après 5 minutes sans connexion "
+                   "ni action, il faudra remettre ton code. Ton accès ne fonctionne que sur un appareil à la fois.")
+    if st.button("Se déconnecter de cet appareil", icon=":material/logout:", width="stretch"):
+        acces.deconnecter()
+        st.rerun()
 else:
     with st.form("activation", clear_on_submit=True):
         st.markdown("**J'ai un code**" if not acces.admin() else "**Code ou mot de passe**")
         code = st.text_input("Code d'activation", placeholder="XXXX-XXXX-XXXX-XXXX", type="password",
                              label_visibility="collapsed")
+        souvenir = st.checkbox("Se souvenir de moi sur cet appareil",
+                               help="Cet appareil se reconnectera tout seul, sans retaper le code. Sur un autre "
+                                    "appareil, le code sera demandé et cet appareil-ci sera déconnecté. "
+                                    "À ne pas cocher sur un appareil partagé.")
         ok = st.form_submit_button("Activer", type="primary", width="stretch")
     if ok and code.strip():
-        reussi, msg = acces.activer(code)
+        reussi, msg = acces.activer(code, souvenir)
         if reussi:
             st.session_state["activation_confirmee"] = (
                 msg if acces.admin() else f"Ton code a bien été accepté. {msg}")
             st.rerun()
         else:
             st.error(msg, icon="❌")
-    if not acces.admin():
+    if acces.admin():
+        if st.button("Se déconnecter (administrateur)", icon=":material/logout:", width="stretch"):
+            acces.deconnecter()
+            st.rerun()
+    else:
         st.caption("Tu utilises le mode gratuit. Ton code personnel débloque le Premium pendant 30 jours ; chaque code "
                    "ne sert qu'à une personne.")
 

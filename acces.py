@@ -19,6 +19,13 @@ Connexion mémorisée : après la première connexion, le navigateur garde un co
 aléatoire, rien de secret dedans). Le serveur associe cet identifiant à l'état de la visite (18 ans confirmés,
 Premium, admin) et à l'heure de la dernière activité. Une actualisation de la page reprend donc la session,
 sauf après 5 minutes sans aucune connexion ni action : il faut alors repasser par l'accueil et remettre son code.
+
+« Se souvenir de moi » (case sous le champ du code) : l'appareil reçoit une clé aléatoire, gardée dans le
+navigateur (localStorage + cookie « ap_appareil »). Le code lui-même n'y est jamais écrit. Avec la base, seule
+l'empreinte (SHA-256) de la clé est stockée, à la place du jeton du code : à chaque nouvelle saisie du code sur un
+appareil, le jeton est renouvelé, donc les autres appareils sont déconnectés ET oubliés (il faut y retaper le code).
+Un appareil mémorisé se reconnecte seul, sans limite de temps, jusqu'à la fin du code ou « Se déconnecter ».
+Sans base, la clé est le code signé (HMAC) : pas de déconnexion des autres appareils, comme pour les codes.
 """
 import base64
 import hashlib
@@ -166,14 +173,19 @@ def initialiser():
             ligne = _ligne_par_jeton(jeton)
         except Exception:
             return                             # base injoignable : on garde l'état actuel
-        if not ligne:
-            return _sortir("Cet accès n'est plus valable. Entre un nouveau code.")
+        if not ligne:                          # jeton renouvelé : le code a été retapé sur un autre appareil
+            if s.get("memo"):
+                _retenir(None)
+            return _sortir("Ton accès Premium a été ouvert sur un autre appareil : cet appareil est déconnecté. "
+                           "Remets ton code pour l'utiliser ici.")
         fin, err = verifier(ligne["code"])
         if err:
             return _sortir(err)
         sid = _id_session()
         if ligne.get("session") != sid:
             if s.get("jeton_ok"):              # j'étais connecté, quelqu'un a ouvert l'accès ailleurs
+                if s.get("memo"):
+                    _retenir(None)
                 return _sortir("Ton accès Premium a été ouvert sur un autre appareil : cet appareil est déconnecté. "
                                "Un code ne peut servir qu'à une seule personne.")
             try:                               # reprise de session : cet appareil redevient l'appareil actif
@@ -197,29 +209,35 @@ def _prendre_la_main(jeton):
          {"session": _id_session(), "active_le": datetime.now(timezone.utc).isoformat()}).raise_for_status()
 
 
-def activer(texte):
-    """Retourne (ok, message). Le mot de passe admin ouvre le mode administrateur."""
+def activer(texte, souvenir=False):
+    """Retourne (ok, message). Le mot de passe admin ouvre le mode administrateur.
+    souvenir=True : cet appareil sera reconnu et reconnecté automatiquement (voir en haut du fichier)."""
     s = st.session_state
     if est_admin_mdp(texte):
         s["admin"] = True
+        _retenir(_cle_admin() if souvenir else None)
         return True, "Mode administrateur activé."
     fin, err = verifier(texte)
     if err:
         return False, err
     code = normaliser(texte)
+    cle = None
     if base_active():
-        jeton = _alea.token_urlsafe(16)
+        if souvenir:
+            secret = _alea.token_urlsafe(24)
+            cle, jeton = "b." + secret, _hacher(secret)
+        else:
+            jeton = _alea.token_urlsafe(16)
         try:
             r = _req("POST", json={"code": code, "jeton": jeton, "session": _id_session(), "fin": fin.isoformat()},
                      prefer="return=minimal")
         except Exception:
             return False, "Activation impossible pour le moment. Réessaie dans quelques minutes."
-        if r.status_code == 409:               # code déjà activé : son propriétaire se reconnecte
-            try:                               # (l'appareil connecté avant, s'il y en a un, est déconnecté)
-                q = _req("GET", {"code": f"eq.{code}", "select": "*"})
-                q.raise_for_status()
-                jeton = q.json()[0]["jeton"]
-                _prendre_la_main(jeton)
+        if r.status_code == 409:               # code déjà activé : son propriétaire se reconnecte.
+            try:                               # Nouveau jeton : les autres appareils sont déconnectés et oubliés.
+                _req("PATCH", {"code": f"eq.{code}"},
+                     {"jeton": jeton, "session": _id_session(),
+                      "active_le": datetime.now(timezone.utc).isoformat()}).raise_for_status()
             except Exception:
                 return False, "Connexion impossible pour le moment. Réessaie dans quelques minutes."
         elif r.status_code >= 300:
@@ -227,11 +245,28 @@ def activer(texte):
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=code, fin_premium=fin)
     else:
         s["code_premium"], s["fin_premium"] = code, fin
+        if souvenir:
+            cle = f"c.{code}.{_signer('code|' + code)}"
+    _retenir(cle)
     return True, f"Premium activé jusqu'au {fin:%d/%m/%Y}. Bon match !"
 
 
 def desactiver():
     _sortir()
+
+
+def deconnecter():
+    """Bouton « Se déconnecter » : ferme l'accès sur cet appareil et l'oublie (il faudra retaper le code)."""
+    s = st.session_state
+    jeton = s.get("jeton")
+    if base_active() and jeton and s.get("jeton_ok"):
+        try:                                   # nouveau jeton : la clé mémorisée de cet appareil ne sert plus
+            _req("PATCH", {"jeton": f"eq.{jeton}"}, {"jeton": _alea.token_urlsafe(16)}).raise_for_status()
+        except Exception:
+            pass
+    _sortir()
+    s.pop("admin", None)
+    _retenir(None)
 
 
 def premium():
@@ -274,7 +309,7 @@ def _sessions():
 def _etat(s):
     return {"majeur": bool(s.get("majeur")), "admin": bool(s.get("admin")),
             "jeton": s.get("jeton") if base_active() else None,
-            "code": None if base_active() else s.get("code_premium")}
+            "code": None if base_active() else s.get("code_premium"), "memo": s.get("memo")}
 
 
 def _expirer(message=True):
@@ -313,7 +348,7 @@ def restaurer():
                 s["_cookie"] = "effacer"
             elif time.time() - e["t"] > INACTIVITE_MAX:
                 s["_cookie"] = "effacer"
-                if e.get("admin") or e.get("jeton") or e.get("code"):
+                if (e.get("admin") or e.get("jeton") or e.get("code")) and not e.get("memo"):
                     s["message_acces"] = ("Tu as été déconnecté après 5 minutes d'inactivité. "
                                           "Remets ton code pour retrouver le Premium.")
             else:
@@ -325,6 +360,8 @@ def restaurer():
                     s["jeton"] = e["jeton"]
                 if e["code"]:
                     s["code_premium"] = e["code"]
+                if e.get("memo"):
+                    s["memo"] = e["memo"]
         return
     toucher(rerun=False)
 
@@ -341,6 +378,9 @@ def toucher(rerun=True):
         e = S["d"].get(tok)
         if e and time.time() - e["t"] <= INACTIVITE_MAX:
             e["t"] = time.time()
+            return
+        if s.get("memo"):                      # appareil mémorisé : pas de limite d'inactivité
+            S["d"][tok] = {**_etat(s), "t": time.time(), "nav": _navigateur()}
             return
         S["d"].pop(tok, None)
     _expirer()
@@ -394,3 +434,169 @@ def _ecrire_cookie(valeur):
     except TypeError:                          # ancienne version de Streamlit
         import streamlit.components.v1 as components
         components.html(f"<script>{js}</script>", height=0)
+
+
+# ----------------------------------------------------------------------------- se souvenir de moi
+
+MEMO = "ap_appareil"           # nom du cookie et de l'entrée localStorage
+
+
+def _hacher(x):
+    return hashlib.sha256(str(x).encode()).hexdigest()
+
+
+def _signer(texte):
+    return hmac.new(str(_secret("CODE_SECRET")).encode(), ("memo|" + texte).encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def _cle_admin():
+    """Clé d'appareil de l'administrateur : signée avec le mot de passe admin (le changer oublie les appareils)."""
+    n = _alea.token_urlsafe(9)
+    return f"a.{n}.{_signer('admin|' + n + '|' + str(_secret('ADMIN_MOT_DE_PASSE')))}"
+
+
+def _retenir(cle):
+    """Demande au navigateur de garder (cle) ou d'oublier (None) la clé de cet appareil."""
+    s = st.session_state
+    s["memo"] = cle
+    s.pop("memo_ecrire", None)
+    s.pop("memo_effacer", None)
+    if cle:
+        s["memo_ecrire"] = s["memo_essaye"] = cle
+    else:
+        s["memo_effacer"] = True
+
+
+def _reprendre(cle):
+    """Reconnexion par la clé de l'appareil. Retourne 'ok', 'invalide' (à oublier) ou 'attente' (réessayer)."""
+    s = st.session_state
+    try:
+        genre, reste = cle.split(".", 1)
+    except ValueError:
+        return "invalide"
+    if genre == "a":
+        n, _, sig = reste.partition(".")
+        mdp = _secret("ADMIN_MOT_DE_PASSE")
+        if not mdp or not _secret("CODE_SECRET") or not hmac.compare_digest(sig, _signer(f"admin|{n}|{mdp}")):
+            return "invalide"
+        s["admin"] = True
+    elif genre == "b":
+        if not base_active():
+            return "attente"
+        jeton = _hacher(reste)
+        try:
+            ligne = _ligne_par_jeton(jeton)
+        except Exception:
+            return "attente"
+        if not ligne:
+            return "invalide"              # code retapé ailleurs depuis, ou déconnexion
+        fin, err = verifier(ligne["code"])
+        if err:
+            return "invalide"
+        try:
+            _prendre_la_main(jeton)        # cet appareil redevient l'appareil actif
+        except Exception:
+            return "attente"
+        s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=ligne["code"], fin_premium=fin)
+    elif genre == "c":
+        code, _, sig = reste.partition(".")
+        if not _secret("CODE_SECRET") or not hmac.compare_digest(sig, _signer("code|" + code)):
+            return "invalide"
+        fin, err = verifier(code)
+        if err:
+            return "invalide"
+        s["code_premium"], s["fin_premium"] = code, fin
+    else:
+        return "invalide"
+    s["memo"] = cle
+    s["majeur"] = True
+    return "ok"
+
+
+_JS_MEMO = """
+export default function(component) {
+    const { data, setStateValue } = component;
+    const K = 'ap_appareil';
+    const cookie = (v) => {
+        let c = v ? K + '=' + encodeURIComponent(v) + '; max-age=31536000' : K + '=; max-age=0';
+        c += '; path=/; SameSite=Lax';
+        try { if (window.top.location.protocol === 'https:') c += '; Secure'; }
+        catch (e) { if (location.protocol === 'https:') c += '; Secure'; }
+        try { document.cookie = c; } catch (e) {}
+        try { window.parent.document.cookie = c; } catch (e) {}
+    };
+    if (data && data.ecrire) {
+        try { localStorage.setItem(K, data.ecrire); } catch (e) {}
+        cookie(data.ecrire);
+    } else if (data && data.effacer) {
+        try { localStorage.removeItem(K); } catch (e) {}
+        cookie('');
+    }
+    let v = '';
+    try { v = localStorage.getItem(K) || ''; } catch (e) {}
+    if (!v) {
+        const m = document.cookie.match(/(?:^|; )ap_appareil=([^;]*)/);
+        v = m ? decodeURIComponent(m[1]) : '';
+    }
+    v = v || '-';
+    if (window.__apMemo !== v) {
+        window.__apMemo = v;
+        setStateValue('appareil', v);
+    }
+}
+"""
+_memo_comp = globals().get("_memo_comp")
+if _memo_comp is None:
+    try:
+        _memo_comp = st.components.v2.component("agent_parieur.appareil", js=_JS_MEMO)
+    except Exception:                          # Streamlit trop ancien : seul le cookie sert
+        _memo_comp = None
+
+
+def appareil():
+    """Début de chaque affichage (app.py) : si cet appareil est mémorisé, reconnecte automatiquement.
+    La clé vient du navigateur (lue par navigateur_appareil) ou, au premier affichage, du cookie."""
+    s = st.session_state
+    v = s.get("_memo_v")
+    if v is None:                              # navigateur pas encore lu : cookie envoyé avec la page
+        try:
+            v = st.context.cookies.get(MEMO)
+        except Exception:
+            v = None
+    cle = v if v and v != "-" else None
+    if not cle or s.get("memo_effacer") or premium() or cle == s.get("memo_essaye"):
+        return
+    s["memo_essaye"] = cle
+    etat = _reprendre(cle)
+    if etat == "ok":
+        s.pop("message_acces", None)
+    elif etat == "invalide":
+        _retenir(None)
+        s.pop("memo_essaye", None)
+    else:
+        s.pop("memo_essaye", None)             # base injoignable : nouvel essai au prochain affichage
+
+
+def navigateur_appareil():
+    """Fin de chaque affichage (après la navigation, sinon la page demandée est perdue) : lit et écrit la clé
+    de cet appareil dans le navigateur (localStorage + cookie). Relance l'affichage si une reconnexion est possible."""
+    s = st.session_state
+    if _memo_comp is None:
+        return
+    data = {"ecrire": s["memo_ecrire"]} if s.get("memo_ecrire") else ({"effacer": 1} if s.get("memo_effacer") else None)
+    try:
+        with st.container(height=1, border=False):
+            r = _memo_comp(data=data, key="ap_memo", on_appareil_change=lambda: None)
+        v = getattr(r, "appareil", None)
+    except Exception:
+        return
+    if v is None:
+        return
+    if data:                                   # écriture confirmée par le navigateur
+        if data.get("ecrire") and v == data["ecrire"]:
+            s.pop("memo_ecrire", None)
+        if data.get("effacer") and v == "-":
+            s.pop("memo_effacer", None)
+    ancien, s["_memo_v"] = s.get("_memo_v"), v
+    if v != ancien and v != "-" and not premium() and v != s.get("memo_essaye") and not s.get("memo_effacer"):
+        st.rerun()
