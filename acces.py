@@ -86,7 +86,7 @@ def verifier(code):
         return None, "Code invalide. Vérifie qu'il est bien recopié."
     if len(brut) != 10 or not hmac.compare_digest(_signature(brut[:5]), brut[5:]):
         return None, "Code invalide. Vérifie qu'il est bien recopié."
-    if t in {normaliser(c) for c in (_secret("CODES_BLOQUES", []) or [])}:
+    if t in codes_bloques():
         return None, "Ce code a été désactivé. Contacte-nous."
     fin = ORIGINE + timedelta(days=int.from_bytes(brut[:2], "big"))
     if date.today() > fin:
@@ -108,12 +108,12 @@ def base_active():
     return bool(_secret("SUPABASE_URL")) and bool(_secret("SUPABASE_CLE"))
 
 
-def _req(methode, params=None, json=None, prefer=None):
+def _req(methode, params=None, json=None, prefer=None, table=TABLE):
     cle = str(_secret("SUPABASE_CLE"))
     h = {"apikey": cle, "Authorization": f"Bearer {cle}", "Content-Type": "application/json"}
     if prefer:
         h["Prefer"] = prefer
-    url = str(_secret("SUPABASE_URL")).rstrip("/") + f"/rest/v1/{TABLE}"
+    url = str(_secret("SUPABASE_URL")).rstrip("/") + f"/rest/v1/{table}"
     return requests.request(methode, url, params=params, json=json, headers=h, timeout=10)
 
 
@@ -133,6 +133,128 @@ def liberer(code):
     """Admin : rend un code de nouveau utilisable (ex. le client a changé de téléphone)."""
     r = _req("DELETE", {"code": f"eq.{normaliser(code)}"})
     r.raise_for_status()
+
+
+# ----------------------------------------------------------------------------- historique des codes créés
+
+TABLE_CREES = "codes_crees"
+
+
+def enregistrer_code(code, client, debut, fin):
+    """Admin : garde la trace d'un code créé (table codes_crees). Retourne None si c'est fait, sinon le problème."""
+    if not base_active():
+        return "base non branchée"
+    try:
+        r = _req("POST", json={"code": normaliser(code), "client": client or None, "debut": debut.isoformat(),
+                               "fin": fin.isoformat()}, prefer="return=minimal", table=TABLE_CREES)
+    except Exception as e:
+        return str(e)
+    if r.status_code >= 300:
+        return "table codes_crees absente" if r.status_code == 404 or "codes_crees" in r.text else r.text[:200]
+    return None
+
+
+def codes_crees():
+    """Admin : tous les codes enregistrés à leur création, du plus récent au plus ancien."""
+    r = _req("GET", {"select": "*", "order": "cree_le.desc"}, table=TABLE_CREES)
+    r.raise_for_status()
+    return r.json()
+
+
+def modifier_note(code, client):
+    r = _req("PATCH", {"code": f"eq.{normaliser(code)}"}, {"client": client or None}, table=TABLE_CREES)
+    r.raise_for_status()
+
+
+_BLOQUES = {"t": 0.0, "codes": set()}
+
+
+def codes_bloques():
+    """Codes désactivés : liste CODES_BLOQUES des secrets + codes bloqués depuis la page Admin (relus toutes les 30 s)."""
+    codes = {normaliser(c) for c in (_secret("CODES_BLOQUES", []) or [])}
+    if base_active():
+        if time.time() - _BLOQUES["t"] > 30:
+            try:
+                r = _req("GET", {"select": "code", "bloque": "is.true"}, table=TABLE_CREES)
+                r.raise_for_status()
+                _BLOQUES["codes"] = {x["code"] for x in r.json()}
+            except Exception:
+                pass                           # base injoignable ou table absente : on garde la dernière liste
+            _BLOQUES["t"] = time.time()
+        codes |= _BLOQUES["codes"]
+    return codes
+
+
+def fin_du_code(code):
+    """Date de fin inscrite dans un code bien formé (sans vérifier s'il est bloqué ou expiré)."""
+    t = normaliser(code)
+    try:
+        brut = base64.b32decode(t + "=" * (-len(t) % 8))
+    except Exception:
+        return None
+    if len(brut) != 10 or not hmac.compare_digest(_signature(brut[:5]), brut[5:]):
+        return None
+    return ORIGINE + timedelta(days=int.from_bytes(brut[:2], "big"))
+
+
+def bloquer(code, bloque=True):
+    """Admin : bloque (ou débloque) un code. Le client est déconnecté en moins d'une minute."""
+    fin = fin_du_code(code)
+    if fin is None:
+        raise ValueError("code invalide")
+    r = _req("PATCH", {"code": f"eq.{normaliser(code)}"}, {"bloque": bool(bloque)},
+             prefer="return=representation", table=TABLE_CREES)
+    r.raise_for_status()
+    if not r.json():                           # code créé avant l'historique : on l'y ajoute (date de création inconnue)
+        _req("POST", json={"code": normaliser(code), "fin": fin.isoformat(), "bloque": bool(bloque), "cree_le": None},
+             prefer="return=minimal", table=TABLE_CREES).raise_for_status()
+    _BLOQUES["t"] = 0.0
+
+
+# ----------------------------------------------------------------------------- appareils par code
+
+TABLE_APPAREILS = "codes_appareils"
+
+
+def _noter_appareil(code):
+    """Garde la trace de chaque appareil (type de téléphone / navigateur) qui ouvre un code. Sans effet si la table manque."""
+    if not base_active() or not code:
+        return
+    try:
+        _req("POST", {"on_conflict": "code,appareil"},
+             {"code": normaliser(code), "appareil": _navigateur(), "derniere": datetime.now(timezone.utc).isoformat()},
+             prefer="resolution=merge-duplicates,return=minimal", table=TABLE_APPAREILS)
+    except Exception:
+        pass
+
+
+def appareils_par_code():
+    """Admin : {code: nombre d'appareils différents qui ont ouvert ce code}."""
+    r = _req("GET", {"select": "code,appareil"}, table=TABLE_APPAREILS)
+    r.raise_for_status()
+    n = {}
+    for x in r.json():
+        n[x["code"]] = n.get(x["code"], 0) + 1
+    return n
+
+
+def connectes_par_code():
+    """Admin : {code: nombre de sessions actives en ce moment (activité il y a moins de 5 min)}."""
+    S = _sessions()
+    maintenant = time.time()
+    n = {}
+    with S["verrou"]:
+        for e in S["d"].values():
+            c = e.get("code_vu")
+            if c and maintenant - e["t"] <= INACTIVITE_MAX:
+                n[c] = n.get(c, 0) + 1
+    return n
+
+
+def formater(code):
+    """Code normalisé (sans tirets) -> forme lisible ABCD-EFGH-..."""
+    t = normaliser(code)
+    return "-".join(t[i:i + 4] for i in range(0, len(t), 4))
 
 
 def _id_session():
@@ -192,6 +314,7 @@ def initialiser():
                 _prendre_la_main(jeton)
             except Exception:
                 return
+            _noter_appareil(ligne["code"])
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=ligne["code"], fin_premium=fin)
         return
     # Sans base : vérification simple du code (il reste partageable)
@@ -243,6 +366,7 @@ def activer(texte, souvenir=False):
         elif r.status_code >= 300:
             return False, "Activation impossible pour le moment. Réessaie dans quelques minutes."
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=code, fin_premium=fin)
+        _noter_appareil(code)
     else:
         s["code_premium"], s["fin_premium"] = code, fin
         if souvenir:
@@ -309,7 +433,8 @@ def _sessions():
 def _etat(s):
     return {"majeur": bool(s.get("majeur")), "admin": bool(s.get("admin")),
             "jeton": s.get("jeton") if base_active() else None,
-            "code": None if base_active() else s.get("code_premium"), "memo": s.get("memo")}
+            "code": None if base_active() else s.get("code_premium"), "memo": s.get("memo"),
+            "code_vu": s.get("code_premium") if s.get("fin_premium") else None}
 
 
 def _expirer(message=True):
@@ -497,6 +622,7 @@ def _reprendre(cle):
             _prendre_la_main(jeton)        # cet appareil redevient l'appareil actif
         except Exception:
             return "attente"
+        _noter_appareil(ligne["code"])
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=ligne["code"], fin_premium=fin)
     elif genre == "c":
         code, _, sig = reste.partition(".")
