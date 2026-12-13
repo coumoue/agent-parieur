@@ -16,6 +16,18 @@ create table if not exists codes_crees (
   client text,
   debut date,
   fin date,
+  bloque boolean default false,
   cree_le timestamptz default now()
 );
+alter table codes_crees add column if not exists bloque boolean default false;
 alter table codes_crees enable row level security;
+
+-- Appareils qui ont ouvert chaque code (page Admin : partage d'un code)
+create table if not exists codes_appareils (
+  code text,
+  appareil text,
+  premiere timestamptz default now(),
+  derniere timestamptz default now(),
+  primary key (code, appareil)
+);
+alter table codes_appareils enable row level security;

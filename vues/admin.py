@@ -60,6 +60,11 @@ else:
     except Exception:
         U_h = {}
     bloques = acces.codes_bloques()
+    try:
+        appareils = acces.appareils_par_code()
+    except Exception:
+        appareils = None                       # table codes_appareils pas encore créée
+    connectes = acces.connectes_par_code()
     connus = {c["code"] for c in C}
     # Codes créés avant l'historique mais déjà activés par un client : on les retrouve dans codes_utilises.
     anciens = [{"code": k, "client": None, "debut": None, "fin": u.get("fin"), "cree_le": None}
@@ -79,7 +84,10 @@ else:
     lignes = [{"Code": acces.formater(c["code"]), "Client": c.get("client") or "",
                "Créé le": _jj(c.get("cree_le")) or "avant l'historique", "Début": _jj(c.get("debut")),
                "Fin": _jj(c.get("fin")), "Statut": _statut(c),
-               "Activé le": _jj((U_h.get(c["code"]) or {}).get("cree_le"))} for c in C + anciens]
+               "Activé le": _jj((U_h.get(c["code"]) or {}).get("cree_le")),
+               "Connectés maintenant": connectes.get(c["code"], 0),
+               "Appareils différents": (appareils or {}).get(c["code"], 0) if appareils is not None else None}
+              for c in C + anciens]
     if lignes:
         df_h = pd.DataFrame(lignes)
         f1, f2 = st.columns(2)
@@ -95,6 +103,13 @@ else:
         n = df_h["Statut"].value_counts()
         st.caption(f"{len(df_h)} code(s) : " + ", ".join(f"{k} {v}" for k, v in n.items()))
         st.dataframe(vue, hide_index=True, width="stretch")
+        st.caption("Connectés maintenant : appareils actifs sur ce code dans les 5 dernières minutes (avec la base, un "
+                   "seul appareil peut rester connecté : un 2e chiffre veut dire que le code vient d'être ouvert ailleurs). "
+                   "Appareils différents : types de téléphone/navigateur qui ont ouvert le code depuis le début ; "
+                   "plus de 2, c'est sans doute un code partagé.")
+        if appareils is None:
+            st.caption("Le nombre d'appareils différents sera compté dès que la table codes_appareils sera créée "
+                       "(fichier supabase.sql).")
         st.download_button("Télécharger l'historique", vue.to_csv(index=False, sep=";").encode("utf-8-sig"),
                            f"historique_codes_{date.today():%Y%m%d}.csv", "text/csv", width="stretch")
         if anciens:
@@ -149,9 +164,29 @@ else:
             except Exception as e:
                 st.error(f"Échec : {e}")
 
-with st.expander("Désactiver un code avant sa fin"):
-    st.write("Dans Streamlit : Manage app > Settings > Secrets, ajoute le code à la liste CODES_BLOQUES, par exemple :")
+st.subheader("Bloquer ou débloquer un code")
+if not acces.base_active():
+    st.write("Sans base : dans Streamlit, Manage app > Settings > Secrets, ajoute le code à la liste CODES_BLOQUES, par exemple :")
     st.code('CODES_BLOQUES = ["ABCD-EFGH-IJKL-MNOP"]', language="toml")
+else:
+    cb = st.text_input("Code à bloquer ou débloquer", key="bloc_code")
+    b1, b2 = st.columns(2)
+    act = "bloquer" if b1.button("⛔ Bloquer ce code", width="stretch") else (
+        "debloquer" if b2.button("Débloquer ce code", width="stretch") else None)
+    if act and cb.strip():
+        try:
+            acces.bloquer(cb, act == "bloquer")
+        except Exception as e:
+            st.error("Code invalide : vérifie qu'il est bien recopié." if isinstance(e, ValueError) else
+                     f"Échec : {e}. Si la table codes_crees manque, colle le fichier supabase.sql dans Supabase.")
+        else:                                  # message gardé : l'historique au-dessus est réaffiché à jour
+            s["msg_bloc"] = (f"{acces.formater(cb)} bloqué : le client est déconnecté dans la minute et ne peut plus "
+                             "l'utiliser." if act == "bloquer" else f"{acces.formater(cb)} débloqué : le client peut de "
+                             "nouveau l'utiliser.")
+            st.rerun()
+    if s.get("msg_bloc"):
+        st.success(s.pop("msg_bloc"))
+    st.caption("Les codes listés dans CODES_BLOQUES (secrets Streamlit) restent bloqués même ici.")
 
 if st.button("Quitter le mode administrateur"):
     s["admin"] = False
