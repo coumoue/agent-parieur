@@ -108,12 +108,12 @@ def base_active():
     return bool(_secret("SUPABASE_URL")) and bool(_secret("SUPABASE_CLE"))
 
 
-def _req(methode, params=None, json=None, prefer=None):
+def _req(methode, params=None, json=None, prefer=None, table=TABLE):
     cle = str(_secret("SUPABASE_CLE"))
     h = {"apikey": cle, "Authorization": f"Bearer {cle}", "Content-Type": "application/json"}
     if prefer:
         h["Prefer"] = prefer
-    url = str(_secret("SUPABASE_URL")).rstrip("/") + f"/rest/v1/{TABLE}"
+    url = str(_secret("SUPABASE_URL")).rstrip("/") + f"/rest/v1/{table}"
     return requests.request(methode, url, params=params, json=json, headers=h, timeout=10)
 
 
@@ -133,6 +133,47 @@ def liberer(code):
     """Admin : rend un code de nouveau utilisable (ex. le client a changé de téléphone)."""
     r = _req("DELETE", {"code": f"eq.{normaliser(code)}"})
     r.raise_for_status()
+
+
+# ----------------------------------------------------------------------------- historique des codes créés
+
+TABLE_CREES = "codes_crees"
+
+
+def enregistrer_code(code, client, debut, fin):
+    """Admin : garde la trace d'un code créé (table codes_crees). Retourne None si c'est fait, sinon le problème."""
+    if not base_active():
+        return "base non branchée"
+    try:
+        r = _req("POST", json={"code": normaliser(code), "client": client or None, "debut": debut.isoformat(),
+                               "fin": fin.isoformat()}, prefer="return=minimal", table=TABLE_CREES)
+    except Exception as e:
+        return str(e)
+    if r.status_code >= 300:
+        return "table codes_crees absente" if r.status_code == 404 or "codes_crees" in r.text else r.text[:200]
+    return None
+
+
+def codes_crees():
+    """Admin : tous les codes enregistrés à leur création, du plus récent au plus ancien."""
+    r = _req("GET", {"select": "*", "order": "cree_le.desc"}, table=TABLE_CREES)
+    r.raise_for_status()
+    return r.json()
+
+
+def modifier_note(code, client):
+    r = _req("PATCH", {"code": f"eq.{normaliser(code)}"}, {"client": client or None}, table=TABLE_CREES)
+    r.raise_for_status()
+
+
+def codes_bloques():
+    return {normaliser(c) for c in (_secret("CODES_BLOQUES", []) or [])}
+
+
+def formater(code):
+    """Code normalisé (sans tirets) -> forme lisible ABCD-EFGH-..."""
+    t = normaliser(code)
+    return "-".join(t[i:i + 4] for i in range(0, len(t), 4))
 
 
 def _id_session():

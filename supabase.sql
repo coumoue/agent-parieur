@@ -9,3 +9,13 @@ create table if not exists codes_utilises (
 );
 -- Personne d'autre que l'appli (clé service_role) ne peut lire ou écrire la table
 alter table codes_utilises enable row level security;
+
+-- Historique des codes créés (page Admin). À coller aussi une fois, même si la table du dessus existe déjà.
+create table if not exists codes_crees (
+  code text primary key,
+  client text,
+  debut date,
+  fin date,
+  cree_le timestamptz default now()
+);
+alter table codes_crees enable row level security;

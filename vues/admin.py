@@ -30,6 +30,10 @@ if go:
         code, fin = acces.creer_code(debut, int(jours))
         s.codes_crees.insert(0, {"Client": client, "Code": code, "Début": debut.strftime("%d/%m/%Y"),
                                  "Fin": fin.strftime("%d/%m/%Y"), "Créé le": date.today().strftime("%d/%m/%Y")})
+        pb = acces.enregistrer_code(code, client.strip(), debut, fin)
+    if pb and acces.base_active():
+        st.warning(f"Code créé, mais pas ajouté à l'historique ({pb}). Si la table codes_crees manque, colle le "
+                   "fichier supabase.sql dans Supabase (SQL Editor > New query > Run).")
 if s.codes_crees:
     st.markdown(f"Dernier code : ")
     st.code(s.codes_crees[0]["Code"], language=None)
@@ -38,7 +42,78 @@ if s.codes_crees:
     st.dataframe(df, hide_index=True, width="stretch")
     st.download_button("Télécharger la liste (à garder dans tes dossiers)", df.to_csv(index=False, sep=";").encode("utf-8-sig"),
                        f"codes_{date.today():%Y%m%d}.csv", "text/csv", width="stretch")
-    st.caption("La liste n'est pas conservée par l'appli : télécharge-la après chaque création.")
+    st.caption("Les codes sont aussi gardés dans l'historique plus bas (si la base est branchée).")
+
+st.subheader("Historique des codes créés")
+if not acces.base_active():
+    st.warning("Historique indisponible : la base n'est pas branchée (SUPABASE_URL et SUPABASE_CLE dans les secrets).")
+else:
+    try:
+        C, err_h = acces.codes_crees(), None
+    except Exception as e:
+        C, err_h = [], e
+    if err_h is not None:
+        st.error("Historique indisponible : la table codes_crees n'existe pas encore dans Supabase. Colle le fichier "
+                 "supabase.sql dans Supabase (SQL Editor > New query > Run), une seule fois.")
+    try:
+        U_h = {u["code"]: u for u in acces.codes_utilises()}
+    except Exception:
+        U_h = {}
+    bloques = acces.codes_bloques()
+    connus = {c["code"] for c in C}
+    # Codes créés avant l'historique mais déjà activés par un client : on les retrouve dans codes_utilises.
+    anciens = [{"code": k, "client": None, "debut": None, "fin": u.get("fin"), "cree_le": None}
+               for k, u in U_h.items() if k not in connus]
+
+    def _statut(c):
+        fin = c.get("fin")
+        if c["code"] in bloques:
+            return "⛔ Bloqué"
+        if fin and date.fromisoformat(str(fin)[:10]) < date.today():
+            return "⌛ Expiré"
+        return "✅ Utilisé (actif)" if c["code"] in U_h else "🕓 Pas encore utilisé"
+
+    def _jj(x):
+        return date.fromisoformat(str(x)[:10]).strftime("%d/%m/%Y") if x else ""
+
+    lignes = [{"Code": acces.formater(c["code"]), "Client": c.get("client") or "",
+               "Créé le": _jj(c.get("cree_le")) or "avant l'historique", "Début": _jj(c.get("debut")),
+               "Fin": _jj(c.get("fin")), "Statut": _statut(c),
+               "Activé le": _jj((U_h.get(c["code"]) or {}).get("cree_le"))} for c in C + anciens]
+    if lignes:
+        df_h = pd.DataFrame(lignes)
+        f1, f2 = st.columns(2)
+        cherche = f1.text_input("Rechercher (code ou client)", key="hist_cherche")
+        statuts = f2.multiselect("Statut", sorted(df_h["Statut"].unique()), key="hist_statut")
+        vue = df_h
+        if cherche.strip():
+            q = cherche.strip().lower()
+            vue = vue[vue["Code"].str.lower().str.replace("-", "").str.contains(q.replace("-", ""), regex=False)
+                      | vue["Client"].str.lower().str.contains(q, regex=False)]
+        if statuts:
+            vue = vue[vue["Statut"].isin(statuts)]
+        n = df_h["Statut"].value_counts()
+        st.caption(f"{len(df_h)} code(s) : " + ", ".join(f"{k} {v}" for k, v in n.items()))
+        st.dataframe(vue, hide_index=True, width="stretch")
+        st.download_button("Télécharger l'historique", vue.to_csv(index=False, sep=";").encode("utf-8-sig"),
+                           f"historique_codes_{date.today():%Y%m%d}.csv", "text/csv", width="stretch")
+        if anciens:
+            st.caption("« avant l'historique » : code créé avant cette fonction, retrouvé parce qu'un client l'a activé "
+                       "(nom du client et date de création inconnus). Les anciens codes jamais activés ne sont pas "
+                       "récupérables.")
+        if C:
+            with st.expander("Modifier le nom du client d'un code"):
+                choix = st.selectbox("Code", [acces.formater(c["code"]) for c in C], key="hist_code")
+                nouveau = st.text_input("Client (nom ou téléphone)", key="hist_client")
+                if st.button("Enregistrer"):
+                    try:
+                        acces.modifier_note(choix, nouveau.strip())
+                    except Exception as e:
+                        st.error(f"Échec : {e}")
+                    else:
+                        st.rerun()
+    elif err_h is None:
+        st.caption("Aucun code dans l'historique pour l'instant : les prochains codes créés apparaîtront ici.")
 
 st.subheader("Vérifier un code")
 v = st.text_input("Code à vérifier", key="verif")
