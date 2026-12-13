@@ -113,7 +113,11 @@ def _req(methode, params=None, json=None, prefer=None, table=TABLE):
     h = {"apikey": cle, "Authorization": f"Bearer {cle}", "Content-Type": "application/json"}
     if prefer:
         h["Prefer"] = prefer
-    url = str(_secret("SUPABASE_URL")).rstrip("/") + f"/rest/v1/{table}"
+    base = str(_secret("SUPABASE_URL")).strip().rstrip("/")
+    for fin_url in ("/rest/v1", "/rest"):      # adresse collée avec /rest/v1 : on l'enlève
+        if base.endswith(fin_url):
+            base = base[: -len(fin_url)].rstrip("/")
+    url = base + f"/rest/v1/{table}"
     return requests.request(methode, url, params=params, json=json, headers=h, timeout=10)
 
 
