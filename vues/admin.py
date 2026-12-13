@@ -14,6 +14,47 @@ st.title("Administration")
 s = st.session_state
 s.setdefault("codes_crees", [])
 
+# ----------------------------------------------------------------------------- alerte : code partagé
+if acces.base_active():
+    try:
+        suspects = acces.codes_suspects()
+    except Exception:
+        suspects = []                          # table codes_appareils absente ou base injoignable
+    if s.get("msg_alerte"):
+        st.success(s.pop("msg_alerte"))
+    if suspects:
+        try:
+            noms = {c["code"]: c.get("client") for c in acces.codes_crees()}
+        except Exception:
+            noms = {}
+        st.error(f"⚠️ {len(suspects)} code(s) utilisé(s) sur plusieurs appareils : sans doute partagé(s). "
+                 "Un code = une seule personne. À toi de décider : bloquer, ou ignorer si c'est normal "
+                 "(ex. le client a changé de téléphone).")
+        for i, x in enumerate(suspects):
+            def _h(t):
+                return str(t)[:16].replace("T", " ") if t else "?"
+            client = noms.get(x["code"]) or "client inconnu"
+            c1, c2, c3 = st.columns([3, 1, 1])
+            c1.markdown(f"**{acces.formater(x['code'])}** ({client}) : **{x['appareils']} appareils**, "
+                        f"dernière ouverture {_h(x['derniere'])} (GMT)")
+            if c2.button("⛔ Bloquer", key=f"al_b_{i}", width="stretch"):
+                try:
+                    acces.bloquer(x["code"])
+                except Exception as e:
+                    st.error(f"Échec : {e}")
+                else:
+                    s["msg_alerte"] = f"{acces.formater(x['code'])} bloqué : le client est déconnecté dans la minute."
+                    st.rerun()
+            if c3.button("Ignorer", key=f"al_i_{i}", width="stretch"):
+                try:
+                    acces.ignorer_alerte(x["code"])
+                except Exception as e:
+                    st.error(f"Échec : {e}")
+                else:
+                    s["msg_alerte"] = (f"Alerte ignorée pour {acces.formater(x['code'])}. Elle reviendra si un autre "
+                                       "appareil ouvre ce code.")
+                    st.rerun()
+
 st.subheader("Créer un code Premium")
 st.info("Avant de créer un code, vérifie dans ton appli Wave que les 5 000 F sont bien arrivés (nom, numéro, référence "
         "envoyés par le client sur WhatsApp).")
@@ -105,8 +146,8 @@ else:
         st.dataframe(vue, hide_index=True, width="stretch")
         st.caption("Connectés maintenant : appareils actifs sur ce code dans les 5 dernières minutes (avec la base, un "
                    "seul appareil peut rester connecté : un 2e chiffre veut dire que le code vient d'être ouvert ailleurs). "
-                   "Appareils différents : types de téléphone/navigateur qui ont ouvert le code depuis le début ; "
-                   "plus de 2, c'est sans doute un code partagé.")
+                   "Appareils différents : téléphones ou navigateurs qui ont ouvert le code depuis le début ; "
+                   "2 ou plus déclenche l'alerte en haut de la page.")
         if appareils is None:
             st.caption("Le nombre d'appareils différents sera compté dès que la table codes_appareils sera créée "
                        "(fichier supabase.sql).")

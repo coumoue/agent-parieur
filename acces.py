@@ -220,26 +220,50 @@ def bloquer(code, bloque=True):
 TABLE_APPAREILS = "codes_appareils"
 
 
-def _noter_appareil(code):
-    """Garde la trace de chaque appareil (type de téléphone / navigateur) qui ouvre un code. Sans effet si la table manque."""
-    if not base_active() or not code:
+def _noter_appareil(code, ident):
+    """Garde la trace de chaque appareil qui ouvre un code. `ident` = identifiant aléatoire propre au navigateur
+    (gardé dans son localStorage, voir navigateur_appareil). Sans effet si la table manque."""
+    if not base_active() or not code or not ident:
         return
     try:
         _req("POST", {"on_conflict": "code,appareil"},
-             {"code": normaliser(code), "appareil": _navigateur(), "derniere": datetime.now(timezone.utc).isoformat()},
+             {"code": normaliser(code), "appareil": ident, "derniere": datetime.now(timezone.utc).isoformat()},
              prefer="resolution=merge-duplicates,return=minimal", table=TABLE_APPAREILS)
     except Exception:
         pass
 
 
+def _appareils():
+    r = _req("GET", {"select": "code,appareil,premiere,derniere"}, table=TABLE_APPAREILS)
+    r.raise_for_status()
+    return r.json()
+
+
 def appareils_par_code():
     """Admin : {code: nombre d'appareils différents qui ont ouvert ce code}."""
-    r = _req("GET", {"select": "code,appareil"}, table=TABLE_APPAREILS)
-    r.raise_for_status()
     n = {}
-    for x in r.json():
+    for x in _appareils():
         n[x["code"]] = n.get(x["code"], 0) + 1
     return n
+
+
+def codes_suspects():
+    """Admin : codes ouverts sur au moins 2 appareils différents (code sans doute partagé), non bloqués,
+    du plus récent au plus ancien : [{code, appareils, premiere, derniere}]."""
+    par = {}
+    for x in _appareils():
+        par.setdefault(x["code"], []).append(x)
+    bloques = codes_bloques()
+    res = [{"code": c, "appareils": len(L), "premiere": min(str(a.get("premiere") or "") for a in L),
+            "derniere": max(str(a.get("derniere") or "") for a in L)}
+           for c, L in par.items() if len(L) >= 2 and c not in bloques]
+    return sorted(res, key=lambda d: d["derniere"], reverse=True)
+
+
+def ignorer_alerte(code):
+    """Admin : « c'est normal » (ex. le client a changé de téléphone) : on oublie les appareils déjà vus pour ce code.
+    Une nouvelle alerte viendra si un autre appareil l'ouvre encore."""
+    _req("DELETE", {"code": f"eq.{normaliser(code)}"}, table=TABLE_APPAREILS).raise_for_status()
 
 
 def connectes_par_code():
@@ -318,7 +342,6 @@ def initialiser():
                 _prendre_la_main(jeton)
             except Exception:
                 return
-            _noter_appareil(ligne["code"])
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=ligne["code"], fin_premium=fin)
         return
     # Sans base : vérification simple du code (il reste partageable)
@@ -370,7 +393,6 @@ def activer(texte, souvenir=False):
         elif r.status_code >= 300:
             return False, "Activation impossible pour le moment. Réessaie dans quelques minutes."
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=code, fin_premium=fin)
-        _noter_appareil(code)
     else:
         s["code_premium"], s["fin_premium"] = code, fin
         if souvenir:
@@ -626,7 +648,6 @@ def _reprendre(cle):
             _prendre_la_main(jeton)        # cet appareil redevient l'appareil actif
         except Exception:
             return "attente"
-        _noter_appareil(ligne["code"])
         s.update(jeton=jeton, jeton_ok=True, verif_t=time.time(), code_premium=ligne["code"], fin_premium=fin)
     elif genre == "c":
         code, _, sig = reste.partition(".")
@@ -669,6 +690,18 @@ export default function(component) {
         v = m ? decodeURIComponent(m[1]) : '';
     }
     v = v || '-';
+    let id = '';
+    try {
+        id = localStorage.getItem('ap_id') || '';
+        if (!id) {
+            id = 'i.' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+            localStorage.setItem('ap_id', id);
+        }
+    } catch (e) { id = ''; }
+    if (id && window.__apId !== id) {
+        window.__apId = id;
+        setStateValue('ident', id);
+    }
     if (window.__apMemo !== v) {
         window.__apMemo = v;
         setStateValue('appareil', v);
@@ -716,10 +749,15 @@ def navigateur_appareil():
     data = {"ecrire": s["memo_ecrire"]} if s.get("memo_ecrire") else ({"effacer": 1} if s.get("memo_effacer") else None)
     try:
         with st.container(height=1, border=False):
-            r = _memo_comp(data=data, key="ap_memo", on_appareil_change=lambda: None)
+            r = _memo_comp(data=data, key="ap_memo", on_appareil_change=lambda: None, on_ident_change=lambda: None)
         v = getattr(r, "appareil", None)
+        ident = getattr(r, "ident", None)
     except Exception:
         return
+    code = s.get("code_premium")
+    if ident and code and s.get("fin_premium") and s.get("_appareil_note") != (code, ident):
+        s["_appareil_note"] = (code, ident)     # une fois par visite : cet appareil a ouvert ce code
+        _noter_appareil(code, ident)
     if v is None:
         return
     if data:                                   # écriture confirmée par le navigateur
