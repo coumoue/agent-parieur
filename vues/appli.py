@@ -18,7 +18,7 @@ from composants import pastilles, barre_1x2, COUL
 import acces
 if not acces.premium():
     st.title("Créer un combiné")
-    acces.mur("Créateur de combinés réservé au Premium", "Choisis le type de pari, le nombre de matchs, la date et l’heure : le combiné se construit tout seul. Suivi de tes combinés et fiabilité détaillée inclus.")
+    acces.mur("Créateur de combinés réservé au Premium", "Choisis un ou plusieurs types de paris, le nombre de matchs, la date et l’heure : le combiné se construit tout seul. Suivi de tes combinés et fiabilité détaillée inclus.")
     st.stop()
 
 
@@ -178,25 +178,47 @@ with t_combi:
                    "mis à jour le mardi et le vendredi : élargis la période (date et heure) en haut de la page.")
     else:
         k1, k2 = st.columns([3, 1])
-        marche = k1.selectbox("Type de pari", OPTIONS_PARIS, index=OPTIONS_PARIS.index("O25"), format_func=lib_option)
+        types = k1.multiselect(
+            "Types de paris à mettre dans le combiné", OPTIONS_PARIS, default=["O25"], format_func=lib_option,
+            placeholder="Choisis un ou plusieurs types de paris",
+            help="Choisis un seul type, ou plusieurs (ex. Over 2,5 + Les deux marquent + Double chance) : "
+                 "le combiné mélangera ces paris. « Meilleur pari de chaque match » prend tous les types.")
         taille = k2.number_input("Nombre de matchs", 1, MAX_COMBINE, 5, help=f"De 1 à {MAX_COMBINE} matchs.")
+        if not types or M.MEILLEUR in types:
+            marche = M.MEILLEUR
+            if types and len(types) > 1:
+                st.caption("« Meilleur pari de chaque match » inclut déjà tous les types : les autres choix sont ignorés.")
+        elif len(types) == 1:
+            marche = types[0]
+        else:
+            marche = list(types)
+        repartir = True
+        if isinstance(marche, list):
+            repartir = st.toggle("Répartir équitablement les types choisis", value=True,
+                                 help="Activé : chaque type choisi reçoit sa part des matchs (si des matchs le permettent). "
+                                      "Désactivé : je prends simplement les meilleurs paris parmi les types choisis.")
+            st.caption(f"{len(marche)} types de paris choisis : " + ", ".join(nom_pari(c) for c in marche) + ".")
         strat = st.segmented_control("Stratégie", ["securite", "equilibre", "valeur"], default="securite",
                                      format_func={"securite": "Sécurité", "equilibre": "Équilibré", "valeur": "Valeur"}.get) or "securite"
         st.caption({"securite": "Les paris les plus probables.",
                     "equilibre": "Bonne probabilité avec des cotes plus intéressantes (1,40 minimum).",
                     "valeur": "Là où ma probabilité dépasse le plus celle des bookmakers (paris avec vraies cotes uniquement)."}[strat])
         fiab = C.get("fiabilite", {})
-        if marche != M.MEILLEUR and fiab.get(marche) is not None and fiab[marche] < 0:
-            st.warning("D'après mon autocritique, ce type de pari est un de mes points faibles en ce moment. "
-                       "Regarde l'onglet Autocritique avant de miser.")
-        cle_ex = f"{marche}|{strat}"
+        faibles = [c for c in (marche if isinstance(marche, list) else [marche])
+                   if c != M.MEILLEUR and fiab.get(c) is not None and fiab[c] < 0]
+        if faibles:
+            st.warning("D'après mon autocritique, " + ("ce type de pari est" if len(faibles) == 1 else "ces types de paris sont")
+                       + " un de mes points faibles en ce moment : " + ", ".join(nom_pari(c) for c in faibles)
+                       + ". Regarde l'onglet Fiabilité avant de miser.")
+        code_types = "+".join(marche) if isinstance(marche, list) else marche
+        cle_ex = f"{code_types}|{strat}|{int(repartir)}"
         exclus = st.session_state.setdefault("exclus", {}).setdefault(cle_ex, [])
         b1, b2 = st.columns(2)
         if b2.button("Autre combiné", width="stretch", help="Écarte les matchs déjà proposés"):
             exclus += st.session_state.get(f"dernier_{cle_ex}", [])
         if b1.button("Revenir au meilleur", width="stretch"):
             exclus.clear()
-        S = M.selectionner(matchs, marche, int(taille), strat, p_min, cote_min, exclus, max_ligue, fiab)
+        S = M.selectionner(matchs, marche, int(taille), strat, p_min, cote_min, exclus, max_ligue, fiab, repartir)
         choix = S["choix"]
         st.session_state[f"dernier_{cle_ex}"] = [(c["match"]["dom"], c["match"]["ext"]) for c in choix]
         if not choix:
@@ -205,7 +227,17 @@ with t_combi:
         else:
             if len(choix) < taille:
                 st.warning(manque_matchs(len(choix), int(taille), len(matchs), max_ligue, len(A["top"])))
-            ticket(choix, mise, f"save_{cle_ex}", f"{nom_pari(marche)} · {strat}")
+            if isinstance(marche, list):
+                compte = {}
+                for c in choix:
+                    compte[c["code"]] = compte.get(c["code"], 0) + 1
+                st.caption("Composition : " + " · ".join(f"{n} × {nom_pari(c)}" for c, n in compte.items())
+                           + ("" if len(compte) == len(marche) else
+                              " (les autres types choisis n'ont aucun match qui passe tes filtres)"))
+                origine = "Mélange : " + " + ".join(nom_pari(c) for c in marche)
+            else:
+                origine = nom_pari(marche)
+            ticket(choix, mise, f"save_{cle_ex}", f"{origine} · {strat}")
             for i, c in enumerate(choix, 1):
                 carte_pari(c, i)
             if S["remplacants"]:

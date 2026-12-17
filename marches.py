@@ -194,7 +194,10 @@ def analyser(top_n=10, jours=3, reglages=None):
 
 def options_match(m, marche, cote_min=1.15, reelles_seulement=False, fiabilite=None):
     """Les paris possibles d'un match pour le type choisi (ou tous pour « meilleur pari »)."""
-    codes = list(MARCHES) if marche == MEILLEUR else [marche]
+    if isinstance(marche, (list, tuple, set)):
+        codes = [c for c in marche if c in MARCHES]
+    else:
+        codes = list(MARCHES) if marche == MEILLEUR else [marche]
     out = []
     for c in codes:
         cote, reelle = m["cotes"][c]
@@ -209,9 +212,16 @@ def options_match(m, marche, cote_min=1.15, reelles_seulement=False, fiabilite=N
 
 
 def selectionner(matchs, marche="O25", taille=5, strategie="securite", p_min=0.6, cote_min=1.15,
-                 exclure=(), max_par_ligue=2, fiabilite=None):
+                 exclure=(), max_par_ligue=2, fiabilite=None, repartir=True):
+    """Construit un combiné. `marche` : un code, MEILLEUR, ou une liste de codes (plusieurs types de paris).
+    Avec plusieurs types et `repartir`, chaque type choisi reçoit sa part des matchs (s'il a des candidats),
+    puis les places restantes vont aux meilleurs paris, tous types choisis confondus."""
     exclure = set(exclure)
-    cands = []
+    plusieurs = isinstance(marche, (list, tuple, set)) and len(marche) > 1
+    cle = {"securite": lambda o: o["p"],
+           "equilibre": lambda o: o["p"] * min(o["cote"], 2.4),
+           "valeur": lambda o: o["valeur"] if o["valeur"] is not None else -9}[strategie]
+    cands = []  # (score, match, option) ; avec plusieurs types : la meilleure option de chaque type par match
     for m in matchs:
         if (m["dom"], m["ext"]) in exclure:
             continue
@@ -220,21 +230,40 @@ def selectionner(matchs, marche="O25", taille=5, strategie="securite", p_min=0.6
         opts = [o for o in opts if o["p"] >= (p_min if strategie == "securite" else p_min - 0.05)]
         if not opts:
             continue
-        cle = {"securite": lambda o: o["p"],
-               "equilibre": lambda o: o["p"] * min(o["cote"], 2.4),
-               "valeur": lambda o: o["valeur"] if o["valeur"] is not None else -9}[strategie]
-        best = max(opts, key=cle)
-        cands.append((cle(best), m, best))
+        if plusieurs:
+            for o in opts:
+                cands.append((cle(o), m, o))
+        else:
+            best = max(opts, key=cle)
+            cands.append((cle(best), m, best))
     cands.sort(key=lambda x: x[0], reverse=True)
-    choix, equipes, par_ligue = [], set(), defaultdict(int)
+    choix, equipes, par_ligue, par_type = [], set(), defaultdict(int), defaultdict(int)
+
+    def passe(quota=None):
+        for _, m, o in cands:
+            if len(choix) == taille:
+                return
+            if m["dom"] in equipes or m["ext"] in equipes or par_ligue[m["div"]] >= max_par_ligue:
+                continue
+            if quota is not None and par_type[o["code"]] >= quota:
+                continue
+            choix.append({"match": m, **o})
+            equipes.update((m["dom"], m["ext"])); par_ligue[m["div"]] += 1; par_type[o["code"]] += 1
+
+    if plusieurs and repartir:
+        types = [c for c in marche if c in MARCHES]
+        for q in range(1, math.ceil(taille / max(1, len(types))) + 1):
+            passe(q)  # tour par tour : 1 match par type, puis 2, ... pour un mélange équilibré
+    passe()
+    if plusieurs:  # remet les matchs dans l'ordre de qualité du pari
+        choix.sort(key=cle, reverse=True)
+    vus = {id(c["match"]) for c in choix}
+    restants = []
     for _, m, o in cands:
-        if m["dom"] in equipes or m["ext"] in equipes or par_ligue[m["div"]] >= max_par_ligue:
-            continue
-        choix.append({"match": m, **o})
-        equipes |= {m["dom"], m["ext"]}; par_ligue[m["div"]] += 1
-        if len(choix) == taille:
+        if id(m) not in vus:
+            restants.append({"match": m, **o}); vus.add(id(m))
+        if len(restants) == 6:
             break
-    restants = [{"match": m, **o} for _, m, o in cands if not any(c["match"] is m for c in choix)][:6]
     return {"choix": choix, "remplacants": restants, **totaux(choix)}
 
 

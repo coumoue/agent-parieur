@@ -28,7 +28,7 @@ st.subheader("Pourquoi c'est différent")
 st.markdown("""<div class="atouts">
 <div class="atout"><b>Tous les paris</b><span>1X2, double chance, plus/moins de buts, les deux marquent, handicap,
 paris combinés : 30 pronostics par match.</span></div>
-<div class="atout"><b>Combinés sur mesure</b><span>Choisis le type de pari, le nombre de matchs, la date et l'heure :
+<div class="atout"><b>Combinés sur mesure</b><span>Choisis un ou plusieurs types de paris, le nombre de matchs, la date et l'heure :
 le combiné se construit tout seul.</span></div>
 <div class="atout"><b>Autocritique permanente</b><span>Chaque pronostic passé est vérifié sur le vrai score.
 Les erreurs servent à corriger les suivants.</span></div>
